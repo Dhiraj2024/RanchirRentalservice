@@ -1,0 +1,37 @@
+==============================================================
+                    RANCHI RENTAL SERVICE
+               ROOM BOOKING CONFIRMATION CERTIFICATE
+==============================================================
+
+Booking ID         : {{BOOKING_CODE}}
+Booking Status     : {{BOOKING_STATUS}}
+Payment Status     : {{PAYMENT_STATUS}}
+Confirmation Date  : {{CONFIRMATION_DATE}}
+
+--------------------------------------------------------------
+CUSTOMER DETAILS
+--------------------------------------------------------------
+Customer Name      : {{CUSTOMER_NAME}}
+Mobile Number      : {{CUSTOMER_MOBILE}}
+Email              : {{CUSTOMER_EMAIL}}
+
+--------------------------------------------------------------
+PROPERTY & STAY DETAILS
+--------------------------------------------------------------
+Property Name      : {{PROPERTY_NAME}}
+Locality           : {{LOCALITY}}
+Check-in Date      : {{CHECK_IN}} ({{CHECK_IN_TIME}})
+Check-out Date     : {{CHECK_OUT}} ({{CHECK_OUT_TIME}})
+Number of Days     : {{DAYS}} day(s)
+
+--------------------------------------------------------------
+PAYMENT SUMMARY
+--------------------------------------------------------------
+Daily Price        : INR {{PRICE_PER_DAY}}
+Total Amount       : INR {{TOTAL_AMOUNT}}
+Verified UTR       : {{UTR}}
+
+==============================================================
+Thank you for booking with Ranchi Rental Service.
+More Than Just a Room, It's Where Memories Begin.
+==============================================================
