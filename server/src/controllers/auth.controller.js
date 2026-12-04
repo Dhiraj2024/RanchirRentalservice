@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { User } from '../models/index.js';
-import { ApiError, conflict, forbidden, unauthorized } from '../utils/ApiError.js';
+import { ApiError, conflict, forbidden, notFound, unauthorized } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { issueOtp, verifyOtpCode, consumeResetToken } from '../services/otp.service.js';
 import { recordAudit } from '../services/audit.service.js';
@@ -218,7 +218,7 @@ export const resetPassword = asyncHandler(async (req, res) => {
 
   const user = await User.findOne({ email, status: { $ne: 'deleted' } });
   if (!user) {
-    throw unauthorized('Account not found', 'USER_NOT_FOUND');
+    throw notFound('Account not found', 'USER_NOT_FOUND');
   }
 
   user.passwordHash = await bcrypt.hash(newPassword, 12);

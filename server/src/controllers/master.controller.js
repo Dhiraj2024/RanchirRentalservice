@@ -9,6 +9,7 @@ import {
 } from '../models/index.js';
 import { badRequest, conflict, notFound } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { sanitizeRichHtml } from '../utils/sanitizeHtml.js';
 import { recordAudit } from '../services/audit.service.js';
 import { env } from '../config/env.js';
 
@@ -88,7 +89,13 @@ export const getPublicSettings = asyncHandler(async (_req, res) => {
       },
       social: settings.social || { instagram: '', facebook: '', youtube: '', others: [] },
       repeatVisitPolicy: settings.repeatVisitPolicy,
-      cancellationPolicy: settings.cancellationPolicy
+      cancellationPolicy: settings.cancellationPolicy,
+      visitCartPricing: settings.visitCartPricing || {
+        extraPropertyMode: 'PER_EXTRA_PROPERTY',
+        extraPropertyPrice: 100,
+        maxPropertiesPerVisit: 10,
+        overThreeMessage: 'Additional properties beyond 3 are charged at ₹100 per extra property.'
+      }
     }
   });
 });
@@ -228,12 +235,38 @@ export const updateAdminSettings = asyncHandler(async (req, res) => {
     'repeatVisitPolicy',
     'cancellationPolicy',
     'visitHoldMinutes',
-    'pendingBookingExpiryMinutes'
+    'pendingBookingExpiryMinutes',
+    'visitCartPricing'
   ];
 
   for (const key of allowedFields) {
     if (req.body[key] !== undefined) {
-      settings[key] = req.body[key];
+      if (key === 'repeatVisitPolicy') {
+        const nextPolicy = {
+          ...(settings.repeatVisitPolicy?.toObject?.() || settings.repeatVisitPolicy || {}),
+          ...req.body.repeatVisitPolicy
+        };
+        if (nextPolicy.description !== undefined) {
+          nextPolicy.description = sanitizeRichHtml(nextPolicy.description);
+        }
+        settings.repeatVisitPolicy = nextPolicy;
+        settings.markModified('repeatVisitPolicy');
+      } else if (key === 'visitCartPricing') {
+        const nextCart = {
+          ...(settings.visitCartPricing?.toObject?.() || settings.visitCartPricing || {}),
+          ...req.body.visitCartPricing
+        };
+        if (nextCart.extraPropertyPrice !== undefined) {
+          nextCart.extraPropertyPrice = Math.max(0, Number(nextCart.extraPropertyPrice) || 0);
+        }
+        if (nextCart.maxPropertiesPerVisit !== undefined) {
+          nextCart.maxPropertiesPerVisit = Math.max(1, Number(nextCart.maxPropertiesPerVisit) || 10);
+        }
+        settings.visitCartPricing = nextCart;
+        settings.markModified('visitCartPricing');
+      } else {
+        settings[key] = req.body[key];
+      }
     }
   }
 

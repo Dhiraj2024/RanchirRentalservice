@@ -140,17 +140,15 @@ export default function AdminReportsPage() {
         )}
 
         <div className="flex flex-wrap gap-3 pt-2">
-          {type !== 'complete' && (
-            <button
-              type="button"
-              disabled={Boolean(downloading)}
-              onClick={() => handleDownload('csv')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-60"
-            >
-              <Download className="w-4 h-4" />
-              {downloading === 'csv' ? 'Exporting CSV...' : 'Download CSV (Excel)'}
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={Boolean(downloading)}
+            onClick={() => handleDownload('csv')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-60"
+          >
+            <Download className="w-4 h-4" />
+            {downloading === 'csv' ? 'Exporting CSV...' : 'Download CSV (Excel)'}
+          </button>
           <button
             type="button"
             disabled={Boolean(downloading)}

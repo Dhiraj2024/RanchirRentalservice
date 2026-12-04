@@ -68,7 +68,7 @@ describe('Phase 1 — Architecture & Foundation', () => {
     expect(await SuitableFor.countDocuments()).toBe(4);
     expect(await Amenity.countDocuments()).toBe(9);
     expect(await OwnerProfession.countDocuments()).toBe(5);
-    expect(await VisitPackage.countDocuments()).toBe(4);
+    expect(await VisitPackage.countDocuments()).toBe(3);
     expect(await ApplicationSetting.countDocuments()).toBe(1);
   });
 

@@ -43,7 +43,6 @@ const applicationSettingSchema = new mongoose.Schema(
       extraCharge: { type: Number, default: 50, min: 0 },
       description: {
         type: String,
-        trim: true,
         default:
           'Repeat visits to the same property within 7 days may incur a repeat-visit fee as configured by the admin.'
       }
@@ -65,6 +64,20 @@ const applicationSettingSchema = new mongoose.Schema(
       default: 30,
       min: 10,
       max: 1440
+    },
+    visitCartPricing: {
+      extraPropertyMode: {
+        type: String,
+        enum: ['PER_EXTRA_PROPERTY', 'BLOCK_WITH_MESSAGE'],
+        default: 'PER_EXTRA_PROPERTY'
+      },
+      extraPropertyPrice: { type: Number, default: 100, min: 0 },
+      maxPropertiesPerVisit: { type: Number, default: 10, min: 1 },
+      overThreeMessage: {
+        type: String,
+        trim: true,
+        default: 'Additional properties beyond 3 are charged at ₹100 per extra property.'
+      }
     }
   },
   { timestamps: true }

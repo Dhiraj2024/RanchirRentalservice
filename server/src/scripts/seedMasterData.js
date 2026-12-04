@@ -46,32 +46,24 @@ const INITIAL_VISIT_PACKAGES = [
     visitCount: 1,
     price: 150,
     onlineDiscountType: 'FLAT',
-    onlineDiscountValue: 20,
-    description: 'Single guided property visit'
+    onlineDiscountValue: 0,
+    description: 'Visit 1 selected property'
   },
   {
     name: '2 Property Visits',
     visitCount: 2,
     price: 250,
     onlineDiscountType: 'FLAT',
-    onlineDiscountValue: 30,
-    description: 'Visit up to 2 properties'
+    onlineDiscountValue: 0,
+    description: 'Visit 2 selected properties'
   },
   {
     name: '3 Property Visits',
     visitCount: 3,
-    price: 350,
+    price: 399,
     onlineDiscountType: 'FLAT',
-    onlineDiscountValue: 40,
-    description: 'Visit up to 3 properties'
-  },
-  {
-    name: '4 Property Visits',
-    visitCount: 4,
-    price: 450,
-    onlineDiscountType: 'FLAT',
-    onlineDiscountValue: 50,
-    description: 'Visit up to 4 properties'
+    onlineDiscountValue: 0,
+    description: 'Visit 3 selected properties'
   }
 ];
 

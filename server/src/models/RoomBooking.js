@@ -36,12 +36,44 @@ const roomBookingSchema = new mongoose.Schema(
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true
+      default: null
+    },
+    bookingSource: {
+      type: String,
+      enum: ['ONLINE', 'OFFLINE'],
+      default: 'ONLINE'
     },
     property: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Property',
       required: true
+    },
+    additionalProperties: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Property'
+      }
+    ],
+    customer: {
+      name: { type: String, trim: true, default: '' },
+      email: { type: String, trim: true, lowercase: true, default: '' },
+      mobile: { type: String, trim: true, default: '' },
+      peopleCount: { type: Number, min: 1, default: 1 },
+      notes: { type: String, trim: true, default: '' }
+    },
+    offlinePayment: {
+      method: {
+        type: String,
+        enum: ['NONE', 'CASH', 'ONLINE_UPI', 'BANK_TRANSFER'],
+        default: 'NONE'
+      },
+      amountPaid: { type: Number, default: 0, min: 0 },
+      status: {
+        type: String,
+        enum: ['PENDING', 'PAID'],
+        default: 'PENDING'
+      },
+      reference: { type: String, trim: true, default: '' }
     },
     roomPayment: {
       type: mongoose.Schema.Types.ObjectId,
@@ -104,6 +136,7 @@ const roomBookingSchema = new mongoose.Schema(
 
 roomBookingSchema.index({ property: 1, checkIn: 1, checkOut: 1 });
 roomBookingSchema.index({ user: 1, createdAt: -1 });
+roomBookingSchema.index({ bookingSource: 1, createdAt: -1 });
 roomBookingSchema.index({ status: 1, expiresAt: 1 });
 
 export const RoomBooking = mongoose.model('RoomBooking', roomBookingSchema);

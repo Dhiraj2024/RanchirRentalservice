@@ -8,7 +8,7 @@ import { badRequest, conflict, notFound } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { recordAudit } from '../services/audit.service.js';
 import { createAndEmitUserNotification } from '../services/notification.service.js';
-import { adminOverrideDuplicateUtr, releaseUtr } from '../services/payment.service.js';
+import { releaseUtr } from '../services/payment.service.js';
 import { approveRoomPaymentAtomically } from '../services/booking.service.js';
 
 export const getPublicUpiDetails = asyncHandler(async (_req, res) => {
@@ -191,21 +191,6 @@ export const rejectAdminPayment = asyncHandler(async (req, res) => {
     success: true,
     message: 'Payment rejected and UTR released for resubmission',
     data: payment
-  });
-});
-
-export const resolveAdminDuplicateUtr = asyncHandler(async (req, res) => {
-  const { utr, reason } = req.body;
-  await adminOverrideDuplicateUtr({
-    utr,
-    adminUser: req.user,
-    reason,
-    req
-  });
-
-  res.json({
-    success: true,
-    message: `Duplicate UTR lock for ${utr} resolved and logged to audit trail.`
   });
 });
 

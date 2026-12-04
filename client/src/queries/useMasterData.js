@@ -34,5 +34,7 @@ export const useOwnerProfessions = () =>
 export const usePublicSettings = () =>
   useQuery({
     queryKey: ['settings', 'public'],
+    staleTime: 0,
+    refetchOnMount: 'always',
     queryFn: async () => (await api.get('/settings/public')).data.data
   });

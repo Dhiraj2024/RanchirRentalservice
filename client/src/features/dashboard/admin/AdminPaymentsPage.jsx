@@ -86,16 +86,6 @@ export default function AdminPaymentsPage() {
     onError: (err) => setError(err.message)
   });
 
-  const resolveDuplicateUtr = useMutation({
-    mutationFn: ({ type, id, utr, reason }) =>
-      api.patch(`/admin/payments/${type}/${id}/resolve-duplicate-utr`, { utr, reason }),
-    onSuccess: (res) => {
-      setFeedback(res.data.message);
-      setError('');
-    },
-    onError: (err) => setError(err.message)
-  });
-
   const visitPayments = visitPaymentsData?.data || [];
   const roomPayments = roomPaymentsData?.data || [];
   const refunds = refundsData?.data || [];
@@ -109,51 +99,29 @@ export default function AdminPaymentsPage() {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-2">
-          {[
-            { key: 'visit', label: 'Visit Payments' },
-            { key: 'room', label: 'Room Payments' },
-            { key: 'refunds', label: 'Refunds Queue' }
-          ].map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => {
-                setTab(t.key);
-                setError('');
-                setFeedback('');
-              }}
-              className={`px-4 py-2 rounded-xl text-sm font-semibold border ${
-                tab === t.key
-                  ? 'bg-brand-600 text-white border-brand-600'
-                  : 'bg-white text-slate-700 border-slate-200'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            const utr = window.prompt('Enter 12-digit duplicate UTR to unlock:');
-            if (!utr || !/^\d{12}$/.test(utr.trim())) return;
-            const reason = window.prompt('Mandatory audit reason for manual override:');
-            if (!reason || reason.trim().length < 5) return;
-            const refId = visitPayments[0]?._id || roomPayments[0]?._id || '000000000000000000000000';
-            resolveDuplicateUtr.mutate({
-              type: tab === 'room' ? 'room' : 'visit',
-              id: refId,
-              utr: utr.trim(),
-              reason: reason.trim()
-            });
-          }}
-          className="px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-semibold hover:bg-amber-100"
-        >
-          Resolve Duplicate UTR (Override)
-        </button>
+      <div className="flex flex-wrap gap-2">
+        {[
+          { key: 'visit', label: 'Visit Payments' },
+          { key: 'room', label: 'Room Payments' },
+          { key: 'refunds', label: 'Refunds Queue' }
+        ].map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => {
+              setTab(t.key);
+              setError('');
+              setFeedback('');
+            }}
+            className={`px-4 py-2 rounded-xl text-sm font-semibold border ${
+              tab === t.key
+                ? 'bg-brand-600 text-white border-brand-600'
+                : 'bg-white text-slate-700 border-slate-200'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
       {feedback && (

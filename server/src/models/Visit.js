@@ -33,12 +33,39 @@ const visitSchema = new mongoose.Schema(
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true
+      default: null
+    },
+    visitSource: {
+      type: String,
+      enum: ['ONLINE', 'OFFLINE'],
+      default: 'ONLINE'
     },
     property: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Property',
       required: true
+    },
+    additionalProperties: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Property'
+      }
+    ],
+    properties: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Property'
+      }
+    ],
+    propertyCount: {
+      type: Number,
+      default: 1,
+      min: 1
+    },
+    totalCharges: {
+      type: Number,
+      default: 0,
+      min: 0
     },
     visitPayment: {
       type: mongoose.Schema.Types.ObjectId,
@@ -76,10 +103,25 @@ const visitSchema = new mongoose.Schema(
     },
     customer: {
       name: { type: String, required: true, trim: true },
+      email: { type: String, trim: true, lowercase: true, default: '' },
       mobile: { type: String, required: true, trim: true },
       profession: { type: String, required: true, trim: true },
       peopleCount: { type: Number, required: true, min: 1 },
       finalBookingAround: { type: String, trim: true, default: '' }
+    },
+    offlinePayment: {
+      method: {
+        type: String,
+        enum: ['NONE', 'CASH', 'ONLINE_UPI', 'BANK_TRANSFER'],
+        default: 'NONE'
+      },
+      amount: { type: Number, default: 0, min: 0 },
+      status: {
+        type: String,
+        enum: ['UNPAID', 'PAID'],
+        default: 'UNPAID'
+      },
+      notes: { type: String, trim: true, default: '' }
     },
     isRepeatVisit: {
       type: Boolean,
@@ -112,9 +154,27 @@ const visitSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Atomic slot reservation: prevents two active holds/bookings for the same property, date & slot
+// Keep normalized properties[] and propertyCount in sync before validation & indexing
+visitSchema.pre('validate', function syncPropertiesArray(next) {
+  const seen = new Set();
+  const merged = [];
+  const rawList = [this.property, ...(this.additionalProperties || []), ...(this.properties || [])];
+  for (const item of rawList) {
+    if (!item) continue;
+    const str = item.toString();
+    if (!seen.has(str)) {
+      seen.add(str);
+      merged.push(item);
+    }
+  }
+  this.properties = merged;
+  this.propertyCount = Math.max(1, merged.length);
+  next();
+});
+
+// Atomic slot reservation: prevents double-booking ANY property in properties[] for the same date & slot
 visitSchema.index(
-  { property: 1, date: 1, slot: 1 },
+  { properties: 1, date: 1, slot: 1 },
   {
     unique: true,
     partialFilterExpression: {
@@ -123,6 +183,7 @@ visitSchema.index(
   }
 );
 visitSchema.index({ user: 1, createdAt: -1 });
+visitSchema.index({ visitSource: 1, createdAt: -1 });
 visitSchema.index({ status: 1, heldUntil: 1 });
 visitSchema.index({ date: 1, status: 1 });
 

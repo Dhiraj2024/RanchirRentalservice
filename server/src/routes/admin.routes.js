@@ -47,6 +47,7 @@ import {
 import {
   approveAdminVisit,
   completeAdminVisit,
+  createAdminOfflineVisit,
   createAdminVisitPackage,
   deleteAdminVisitPackage,
   listAdminVisitPackages,
@@ -61,24 +62,25 @@ import {
   approveAdminRoomPayment,
   listAdminRoomPayments,
   listAdminVisitPayments,
-  rejectAdminPayment,
-  resolveAdminDuplicateUtr
+  rejectAdminPayment
 } from '../controllers/payment.controller.js';
 import {
+  createAdminOfflineBooking,
   decideBookingCancellation,
   listAdminBookings
 } from '../controllers/booking.controller.js';
 import refundRoutes from './refund.routes.js';
 import reportRoutes from './report.routes.js';
-import { adminCancellationDecisionSchema } from '../validations/booking.schema.js';
+import {
+  adminCancellationDecisionSchema,
+  adminOfflineBookingSchema
+} from '../validations/booking.schema.js';
 import {
   adminCashVisitSchema,
+  adminOfflineVisitSchema,
   visitPackageSchema
 } from '../validations/visit.schema.js';
-import {
-  rejectPaymentSchema,
-  resolveDuplicateUtrSchema
-} from '../validations/payment.schema.js';
+import { rejectPaymentSchema } from '../validations/payment.schema.js';
 import { authenticate } from '../middleware/auth.js';
 import { requireRole } from '../middleware/role.js';
 import { otpLimiter } from '../middleware/rateLimiter.js';
@@ -189,6 +191,7 @@ router.delete('/visit-packages/:id', validate({ params: idParam }), deleteAdminV
 
 // Visits
 router.get('/visits', listAdminVisits);
+router.post('/visits/offline', validate({ body: adminOfflineVisitSchema }), createAdminOfflineVisit);
 router.post('/visits/cash', validate({ body: adminCashVisitSchema }), recordAdminCashVisit);
 router.patch('/visits/:id/approve', validate({ params: idParam }), approveAdminVisit);
 router.patch('/visits/:id/reject', validate({ params: idParam }), rejectAdminVisit);
@@ -204,14 +207,10 @@ router.patch(
   validate({ params: z.object({ type: z.enum(['visit', 'room']), id: objectIdSchema }), body: rejectPaymentSchema }),
   rejectAdminPayment
 );
-router.patch(
-  '/payments/:type/:id/resolve-duplicate-utr',
-  validate({ params: z.object({ type: z.enum(['visit', 'room']), id: objectIdSchema }), body: resolveDuplicateUtrSchema }),
-  resolveAdminDuplicateUtr
-);
 
 // Room Bookings & Refunds
 router.get('/bookings', listAdminBookings);
+router.post('/bookings/offline', validate({ body: adminOfflineBookingSchema }), createAdminOfflineBooking);
 router.patch(
   '/bookings/:id/cancellation',
   validate({ params: idParam, body: adminCancellationDecisionSchema }),

@@ -1,6 +1,17 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarCheck, ChevronLeft, ChevronRight, Eye, MapPin, Star, Users } from 'lucide-react';
+import {
+  CalendarCheck,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  MapPin,
+  ShoppingBag,
+  Star,
+  Users
+} from 'lucide-react';
+import { useVisitCart } from '../../../context/VisitCartContext.jsx';
 
 const STATUS_BADGE = {
   AVAILABLE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -13,6 +24,8 @@ const STATUS_BADGE = {
 export function PropertyCard({ property }) {
   const images = property.images || [];
   const [imgIdx, setImgIdx] = useState(0);
+  const { hasInCart, addToCart, removeFromCart } = useVisitCart();
+  const inCart = hasInCart(property._id);
 
   const prevImage = (e) => {
     e.preventDefault();
@@ -140,21 +153,36 @@ export function PropertyCard({ property }) {
               to={`/properties/${property._id}`}
               className="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
-              <Eye className="w-3.5 h-3.5" />
-              Details
+              <Eye className="w-3.5 h-3.5 shrink-0" />
+              <span>Details</span>
             </Link>
-            <Link
-              to={`/properties/${property._id}?action=visit`}
-              className="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+            <button
+              type="button"
+              onClick={() => (inCart ? removeFromCart(property._id) : addToCart(property))}
+              className={`inline-flex items-center justify-center gap-1 py-2 px-2 rounded-lg border text-xs font-semibold transition ${
+                inCart
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                  : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
+              }`}
             >
-              Visit Now
-            </Link>
+              {inCart ? (
+                <>
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">In Cart</span>
+                </>
+              ) : (
+                <>
+                  <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Add to Visit Cart</span>
+                </>
+              )}
+            </button>
             <Link
-              to={`/properties/${property._id}?action=book`}
+              to={`/bookings/new/${property._id}`}
               className="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-lg bg-brand-600 text-xs font-semibold text-white hover:bg-brand-700"
             >
-              <CalendarCheck className="w-3.5 h-3.5" />
-              Book Now
+              <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>Book Now</span>
             </Link>
           </div>
         </div>

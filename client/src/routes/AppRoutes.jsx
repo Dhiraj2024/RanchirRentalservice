@@ -16,7 +16,7 @@ const MyProfilePage = lazy(() => import('../features/dashboard/user/MyProfilePag
 const MyVisitsPage = lazy(() => import('../features/dashboard/user/MyVisitsPage.jsx'));
 const MyBookingsPage = lazy(() => import('../features/dashboard/user/MyBookingsPage.jsx'));
 const MyReviewsPage = lazy(() => import('../features/reviews/pages/MyReviewsPage.jsx'));
-const BookVisitPage = lazy(() => import('../features/visits/pages/BookVisitPage.jsx'));
+const VisitCartPage = lazy(() => import('../features/visits/pages/VisitCartPage.jsx'));
 const BookRoomPage = lazy(() => import('../features/bookings/pages/BookRoomPage.jsx'));
 
 const AdminLayout = lazy(() => import('../features/dashboard/admin/AdminLayout.jsx'));
@@ -63,6 +63,7 @@ export function AppRoutes() {
             <Route path="/" element={<HomePage />} />
             <Route path="/properties" element={<PropertiesPage />} />
             <Route path="/properties/:id" element={<PropertyDetailsPage />} />
+            <Route path="/visit-cart" element={<VisitCartPage />} />
             <Route path="/auth" element={<AuthPage />} />
             <Route
               path="/profile"
@@ -97,14 +98,6 @@ export function AppRoutes() {
               }
             />
             <Route
-              path="/visits/book/:propertyId"
-              element={
-                <ProtectedRoute>
-                  <BookVisitPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
               path="/bookings/new/:propertyId"
               element={
                 <ProtectedRoute>
@@ -123,8 +116,12 @@ export function AppRoutes() {
               <Route index element={<AdminOverviewPage />} />
               <Route path="properties" element={<AdminPropertiesPage />} />
               <Route path="master-data" element={<AdminMasterDataPage />} />
-              <Route path="visits" element={<AdminVisitsPage />} />
-              <Route path="bookings" element={<AdminBookingsPage />} />
+              <Route path="visits" element={<AdminVisitsPage source="ONLINE" />} />
+              <Route path="online-visits" element={<AdminVisitsPage source="ONLINE" />} />
+              <Route path="offline-visits" element={<AdminVisitsPage source="OFFLINE" />} />
+              <Route path="bookings" element={<AdminBookingsPage source="ONLINE" />} />
+              <Route path="online-bookings" element={<AdminBookingsPage source="ONLINE" />} />
+              <Route path="offline-bookings" element={<AdminBookingsPage source="OFFLINE" />} />
               <Route path="payments" element={<AdminPaymentsPage />} />
               <Route path="visit-packages" element={<AdminVisitPackagesPage />} />
               <Route path="customers" element={<AdminCustomersPage />} />

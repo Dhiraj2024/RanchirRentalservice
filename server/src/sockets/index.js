@@ -7,14 +7,30 @@ let ioInstance = null;
 
 export const getIO = () => ioInstance;
 
+// export const initSocketServer = (httpServer) => {
+//   ioInstance = new Server(httpServer, {
+//     cors: {
+//       origin: env.clientUrls,
+//       credentials: true
+//     }
+//   });
 export const initSocketServer = (httpServer) => {
   ioInstance = new Server(httpServer, {
     cors: {
-      origin: env.clientUrls,
+      origin: (origin, callback) => {
+        if (
+          !origin ||
+          env.clientUrls.includes(origin) ||
+          origin.endsWith('.devtunnels.ms')
+        ) {
+          callback(null, true);
+        } else {
+          callback(new Error('Not allowed by Socket CORS'));
+        }
+      },
       credentials: true
     }
   });
-
   ioInstance.use(async (socket, next) => {
     try {
       const token =

@@ -8,16 +8,19 @@ import {
   LogOut,
   Menu,
   ShieldCheck,
+  ShoppingBag,
   UserCircle2,
   X
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useNotifications } from '../../context/NotificationContext.jsx';
+import { useVisitCart } from '../../context/VisitCartContext.jsx';
 
 export function Navbar() {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const { notifications, adminPending, unreadCount, markRead, markAllRead, handleAdminDismiss } =
     useNotifications();
+  const { count: visitCartCount } = useVisitCart();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const navigate = useNavigate();
@@ -76,6 +79,20 @@ export function Navbar() {
           </nav>
 
           <div className="hidden md:flex items-center gap-3 relative">
+            <Link
+              to="/visit-cart"
+              className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              aria-label="Visit Cart"
+            >
+              <ShoppingBag className="w-4 h-4 text-brand-600" />
+              <span>Visit Cart</span>
+              {visitCartCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-bold">
+                  {visitCartCount}
+                </span>
+              )}
+            </Link>
+
             {isAuthenticated && (
               <div className="relative">
                 <button
@@ -202,6 +219,14 @@ export function Navbar() {
             </Link>
             <Link to="/properties" onClick={() => setMobileOpen(false)} className="block text-sm font-medium text-slate-700">
               Properties
+            </Link>
+            <Link to="/visit-cart" onClick={() => setMobileOpen(false)} className="flex items-center justify-between text-sm font-medium text-brand-700">
+              <span>Visit Cart</span>
+              {visitCartCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-xs font-bold">
+                  {visitCartCount}
+                </span>
+              )}
             </Link>
             {isAuthenticated && (
               <>

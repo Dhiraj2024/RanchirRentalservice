@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Calendar, Clock, MapPin, Shield, Star, Users } from 'lucide-react';
+import { Calendar, Check, Clock, MapPin, Shield, ShoppingBag, Star, Users } from 'lucide-react';
 import { api } from '../../../services/api.js';
+import { useVisitCart } from '../../../context/VisitCartContext.jsx';
 import { usePropertyAvailability, usePublicProperty } from '../../../queries/useProperties.js';
 import { Loader } from '../../../components/common/Loader.jsx';
 
@@ -16,6 +17,7 @@ export default function PropertyDetailsPage() {
     queryFn: async () => (await api.get(`/properties/${id}/reviews`)).data.data
   });
   const [activeImage, setActiveImage] = useState(0);
+  const { hasInCart, addToCart, removeFromCart, count } = useVisitCart();
 
   if (isLoading) return <Loader label="Loading property details..." />;
   if (!property) {
@@ -186,12 +188,37 @@ export default function PropertyDetailsPage() {
               )}
 
             <div className="space-y-2.5">
-              <Link
-                to={`/visits/book/${property._id}`}
-                className="block w-full text-center py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm transition"
+              <button
+                type="button"
+                onClick={() =>
+                  hasInCart(property._id) ? removeFromCart(property._id) : addToCart(property)
+                }
+                className={`w-full flex items-center justify-center gap-2 py-3 rounded-xl border font-semibold text-sm transition ${
+                  hasInCart(property._id)
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                    : 'bg-slate-50 border-slate-300 text-slate-800 hover:bg-slate-100'
+                }`}
               >
-                Visit Now (Schedule 1-Hour Slot)
-              </Link>
+                {hasInCart(property._id) ? (
+                  <>
+                    <Check className="w-4 h-4" />
+                    In Visit Cart (Click to Remove)
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag className="w-4 h-4" />
+                    Add to Visit Cart
+                  </>
+                )}
+              </button>
+              {count > 0 && (
+                <Link
+                  to="/visit-cart"
+                  className="block w-full text-center py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition"
+                >
+                  Go to Visit Cart ({count} selected)
+                </Link>
+              )}
               <Link
                 to={`/bookings/new/${property._id}`}
                 className="block w-full text-center py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm transition"

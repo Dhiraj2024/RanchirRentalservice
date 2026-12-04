@@ -17,8 +17,12 @@ import {
   createAndEmitUserNotification
 } from '../services/notification.service.js';
 import {
+  addPropertiesToExistingVisit,
+  calculateVisitCartPricing,
+  checkPropertiesSlotAvailability,
   computePackagePricing,
   getSlotLabel,
+  holdCartVisit,
   holdVisitSlot,
   submitVisitUtr
 } from '../services/visit.service.js';
@@ -40,8 +44,55 @@ export const listPublicVisitPackages = asyncHandler(async (_req, res) => {
     data,
     meta: {
       repeatVisitPolicy: settings?.repeatVisitPolicy || null,
-      visitHoldMinutes: settings?.visitHoldMinutes || 15
+      visitHoldMinutes: settings?.visitHoldMinutes || 15,
+      visitCartPricing: settings?.visitCartPricing || {
+        extraPropertyMode: 'PER_EXTRA_PROPERTY',
+        extraPropertyPrice: 100,
+        maxPropertiesPerVisit: 10,
+        overThreeMessage: 'Additional properties beyond 3 are charged at ₹100 per extra property.'
+      }
     }
+  });
+});
+
+export const getCartPricingQuote = asyncHandler(async (req, res) => {
+  const count = Math.max(1, Number(req.query.count) || 1);
+  const method = req.query.method ? String(req.query.method).toUpperCase() : 'ONLINE_UPI';
+  const result = await calculateVisitCartPricing(count, 0, method);
+  res.json({ success: true, data: result });
+});
+
+export const checkCartAvailability = asyncHandler(async (req, res) => {
+  const slots = await checkPropertiesSlotAvailability(req.body);
+  res.json({ success: true, data: slots });
+});
+
+export const holdVisitCart = asyncHandler(async (req, res) => {
+  const result = await holdCartVisit({
+    user: req.user,
+    ...req.body,
+    req
+  });
+
+  res.status(201).json({
+    success: true,
+    message: 'Visit slot held for 15 minutes for all selected properties. Please complete UPI payment and submit UTR.',
+    data: result
+  });
+});
+
+export const addPropertiesToVisit = asyncHandler(async (req, res) => {
+  const updated = await addPropertiesToExistingVisit({
+    user: req.user,
+    visitId: req.params.id,
+    propertyIds: req.body.propertyIds,
+    req
+  });
+
+  res.json({
+    success: true,
+    message: 'Additional properties added to your visit.',
+    data: updated
   });
 });
 
@@ -56,14 +107,19 @@ export const getSlotAvailability = asyncHandler(async (req, res) => {
 
   // Release any expired holds on this property/date first
   await Visit.updateMany(
-    { property: propertyId, date, status: 'HELD', heldUntil: { $lt: new Date() } },
+    {
+      date,
+      status: 'HELD',
+      heldUntil: { $lt: new Date() },
+      $or: [{ properties: propertyId }, { property: propertyId }]
+    },
     { $set: { status: 'EXPIRED' } }
   );
 
   const activeVisits = await Visit.find({
-    property: propertyId,
     date,
-    status: { $in: ['HELD', 'PENDING', 'APPROVED', 'COMPLETED'] }
+    status: { $in: ['HELD', 'PENDING', 'APPROVED', 'COMPLETED'] },
+    $or: [{ properties: propertyId }, { property: propertyId }]
   })
     .select('slot status user heldUntil')
     .lean();
@@ -79,7 +135,8 @@ export const getSlotAvailability = asyncHandler(async (req, res) => {
       slot: s.slot,
       label: s.label,
       status: taken.status === 'HELD' ? 'held' : 'booked',
-      heldByMe: req.user ? taken.user.toString() === req.user._id.toString() : false,
+      heldByMe:
+        req.user && taken.user ? taken.user.toString() === req.user._id.toString() : false,
       heldUntil: taken.status === 'HELD' ? taken.heldUntil : null
     };
   });
@@ -142,7 +199,15 @@ export const getMyVisits = asyncHandler(async (req, res) => {
     Visit.find(filter)
       .populate({
         path: 'property',
-        select: 'name images locality propertyType',
+        select: 'name images locality propertyType pricePerDay',
+        populate: [
+          { path: 'locality', select: 'name' },
+          { path: 'propertyType', select: 'name' }
+        ]
+      })
+      .populate({
+        path: 'properties',
+        select: 'name images locality propertyType pricePerDay',
         populate: [
           { path: 'locality', select: 'name' },
           { path: 'propertyType', select: 'name' }
@@ -167,6 +232,14 @@ export const getMyVisitById = asyncHandler(async (req, res) => {
   const visit = await Visit.findOne({ _id: req.params.id, user: req.user._id })
     .populate({
       path: 'property',
+      select: 'name images locality propertyType pricePerDay',
+      populate: [
+        { path: 'locality', select: 'name' },
+        { path: 'propertyType', select: 'name' }
+      ]
+    })
+    .populate({
+      path: 'properties',
       select: 'name images locality propertyType pricePerDay',
       populate: [
         { path: 'locality', select: 'name' },
@@ -228,7 +301,23 @@ export const listAdminVisitPackages = asyncHandler(async (_req, res) => {
 });
 
 export const createAdminVisitPackage = asyncHandler(async (req, res) => {
-  const created = await VisitPackage.create(req.body);
+  const count = Number(req.body.visitCount);
+  const payload = {
+    ...req.body,
+    name: req.body.name?.trim() || `${count} ${count === 1 ? 'Visit' : 'Visits'}`
+  };
+  let created;
+  try {
+    created = await VisitPackage.create(payload);
+  } catch (err) {
+    if (err?.code === 11000) {
+      throw conflict(
+        `A package with Visit Count ${count} already exists. Please edit that package instead.`,
+        'DUPLICATE_VISIT_COUNT'
+      );
+    }
+    throw err;
+  }
   await recordAudit({
     actor: req.user._id,
     actorRole: 'admin',
@@ -242,10 +331,26 @@ export const createAdminVisitPackage = asyncHandler(async (req, res) => {
 });
 
 export const updateAdminVisitPackage = asyncHandler(async (req, res) => {
-  const pkg = await VisitPackage.findByIdAndUpdate(req.params.id, req.body, {
-    new: true,
-    runValidators: true
-  });
+  const updates = { ...req.body };
+  if (updates.name !== undefined && !String(updates.name).trim() && updates.visitCount) {
+    const count = Number(updates.visitCount);
+    updates.name = `${count} ${count === 1 ? 'Visit' : 'Visits'}`;
+  }
+  let pkg;
+  try {
+    pkg = await VisitPackage.findByIdAndUpdate(req.params.id, updates, {
+      new: true,
+      runValidators: true
+    });
+  } catch (err) {
+    if (err?.code === 11000) {
+      throw conflict(
+        'Another package already uses this Visit Count.',
+        'DUPLICATE_VISIT_COUNT'
+      );
+    }
+    throw err;
+  }
   if (!pkg) throw notFound('Visit package not found');
   res.json({ success: true, data: pkg });
 });
@@ -274,14 +379,69 @@ export const listAdminVisits = asyncHandler(async (req, res) => {
   const filter = {};
   if (req.query.status) filter.status = req.query.status;
   if (req.query.date) filter.date = req.query.date;
-  if (req.query.propertyId) filter.property = req.query.propertyId;
+  if (req.query.propertyId) {
+    filter.$or = [{ properties: req.query.propertyId }, { property: req.query.propertyId }];
+  }
+  if (req.query.source === 'ONLINE') {
+    filter.visitSource = { $in: ['ONLINE', null] };
+  } else if (req.query.source === 'OFFLINE') {
+    filter.visitSource = 'OFFLINE';
+  }
+
+  if (req.query.q && String(req.query.q).trim()) {
+    const q = String(req.query.q).trim();
+    const matchedProps = await Property.find({ name: { $regex: q, $options: 'i' } })
+      .select('_id')
+      .lean();
+    const matchedPropIds = matchedProps.map((p) => p._id);
+    const matchedPayments = await VisitPayment.find({
+      $or: [{ utr: { $regex: q, $options: 'i' } }, { code: { $regex: q, $options: 'i' } }]
+    })
+      .select('_id')
+      .lean();
+    const matchedPayIds = matchedPayments.map((p) => p._id);
+
+    const searchClause = [
+      { code: { $regex: q, $options: 'i' } },
+      { 'customer.name': { $regex: q, $options: 'i' } },
+      { 'customer.mobile': { $regex: q, $options: 'i' } },
+      { 'customer.email': { $regex: q, $options: 'i' } },
+      ...(matchedPropIds.length
+        ? [{ property: { $in: matchedPropIds } }, { properties: { $in: matchedPropIds } }]
+        : []),
+      ...(matchedPayIds.length ? [{ visitPayment: { $in: matchedPayIds } }] : [])
+    ];
+
+    if (filter.$or) {
+      filter.$and = [{ $or: filter.$or }, { $or: searchClause }];
+      delete filter.$or;
+    } else {
+      filter.$or = searchClause;
+    }
+  }
 
   const [items, total] = await Promise.all([
     Visit.find(filter)
       .populate('user', 'name email mobile')
       .populate({
         path: 'property',
-        select: 'name locality propertyType',
+        select: 'name locality propertyType pricePerDay checkInTime checkOutTime images',
+        populate: [
+          { path: 'locality', select: 'name' },
+          { path: 'propertyType', select: 'name' }
+        ]
+      })
+      .populate({
+        path: 'additionalProperties',
+        select: 'name locality propertyType pricePerDay checkInTime checkOutTime',
+        populate: [
+          { path: 'locality', select: 'name' },
+          { path: 'propertyType', select: 'name' }
+        ]
+      })
+      .populate({
+        path: 'properties',
+        select: 'name locality propertyType pricePerDay checkInTime checkOutTime images',
         populate: [
           { path: 'locality', select: 'name' },
           { path: 'propertyType', select: 'name' }
@@ -302,6 +462,130 @@ export const listAdminVisits = asyncHandler(async (req, res) => {
   });
 });
 
+export const createAdminOfflineVisit = asyncHandler(async (req, res) => {
+  const {
+    userId,
+    propertyId,
+    additionalPropertyIds = [],
+    date,
+    slot,
+    status = 'APPROVED',
+    customer,
+    offlinePayment
+  } = req.body;
+
+  if (!isValidDateString(date)) {
+    throw badRequest('Visit date must be in YYYY-MM-DD format', 'INVALID_VISIT_DATE');
+  }
+
+  const slotLabel = getSlotLabel(slot);
+  if (!slotLabel) {
+    throw badRequest('Invalid visit time slot', 'INVALID_SLOT');
+  }
+
+  const uniqueAdditionalIds = [
+    ...new Set(additionalPropertyIds.filter((id) => String(id) !== String(propertyId)))
+  ];
+
+  const [property, additionalProps, linkedUser] = await Promise.all([
+    Property.findOne({ _id: propertyId, isDeleted: false }).lean(),
+    uniqueAdditionalIds.length
+      ? Property.find({ _id: { $in: uniqueAdditionalIds }, isDeleted: false }).lean()
+      : [],
+    userId ? User.findById(userId).lean() : null
+  ]);
+
+  if (!property) throw notFound('Selected property not found');
+  if (additionalProps.length !== uniqueAdditionalIds.length) {
+    throw badRequest('One or more additional properties were not found', 'INVALID_PROPERTIES');
+  }
+  if (userId && !linkedUser) {
+    throw notFound('Selected customer user not found');
+  }
+
+  let visit;
+  try {
+    visit = await Visit.create({
+      code: generateCode('VIS'),
+      user: linkedUser ? linkedUser._id : null,
+      visitSource: 'OFFLINE',
+      property: property._id,
+      additionalProperties: additionalProps.map((p) => p._id),
+      date,
+      slot,
+      slotLabel,
+      status,
+      customer: {
+        name: customer.name,
+        email: customer.email || linkedUser?.email || '',
+        mobile: customer.mobile,
+        profession: customer.profession,
+        peopleCount: customer.peopleCount,
+        finalBookingAround: customer.finalBookingAround || ''
+      },
+      totalCharges: Number(offlinePayment?.amount || 0),
+      offlinePayment: offlinePayment || {
+        method: 'NONE',
+        amount: 0,
+        status: 'UNPAID',
+        notes: ''
+      },
+      approvedBy: status === 'APPROVED' || status === 'COMPLETED' ? req.user._id : null,
+      approvedAt: status === 'APPROVED' || status === 'COMPLETED' ? new Date() : null
+    });
+  } catch (err) {
+    if (err?.code === 11000) {
+      throw conflict(
+        'This property + date + time slot is already reserved by an active visit',
+        'SLOT_UNAVAILABLE'
+      );
+    }
+    throw err;
+  }
+
+  const populated = await Visit.findById(visit._id)
+    .populate('user', 'name email mobile')
+    .populate({
+      path: 'property',
+      select: 'name locality propertyType pricePerDay checkInTime checkOutTime',
+      populate: [
+        { path: 'locality', select: 'name' },
+        { path: 'propertyType', select: 'name' }
+      ]
+    })
+    .populate({
+      path: 'additionalProperties',
+      select: 'name locality propertyType pricePerDay',
+      populate: [
+        { path: 'locality', select: 'name' },
+        { path: 'propertyType', select: 'name' }
+      ]
+    })
+    .lean();
+
+  await recordAudit({
+    actor: req.user._id,
+    actorRole: 'admin',
+    action: 'OFFLINE_VISIT_CREATED',
+    entityType: 'Visit',
+    entityId: visit._id.toString(),
+    after: {
+      code: visit.code,
+      propertyId: property._id,
+      additionalPropertyIds: uniqueAdditionalIds,
+      date,
+      slot
+    },
+    req
+  });
+
+  res.status(201).json({
+    success: true,
+    message: 'Offline visit registered successfully',
+    data: populated
+  });
+});
+
 export const approveAdminVisit = asyncHandler(async (req, res) => {
   const visit = await Visit.findById(req.params.id);
   if (!visit) throw notFound('Visit not found');
@@ -314,29 +598,31 @@ export const approveAdminVisit = asyncHandler(async (req, res) => {
     throw badRequest(`Cannot approve a ${visit.status} visit`);
   }
 
-  const payment = await VisitPayment.findById(visit.visitPayment);
-  if (!payment || payment.status !== 'SUCCESS') {
-    throw badRequest(
-      'Verify and approve the Visit Payment first before approving the visit',
-      'PAYMENT_NOT_VERIFIED'
-    );
-  }
+  if (visit.visitSource !== 'OFFLINE' || visit.visitPayment) {
+    const payment = await VisitPayment.findById(visit.visitPayment);
+    if (!payment || payment.status !== 'SUCCESS') {
+      throw badRequest(
+        'Verify and approve the Visit Payment first before approving the visit',
+        'PAYMENT_NOT_VERIFIED'
+      );
+    }
 
-  const alreadyCounted = (payment.usageHistory || []).some(
-    (u) => u.visit.toString() === visit._id.toString()
-  );
-
-  if (!alreadyCounted) {
-    const consumed = await VisitPayment.findOneAndUpdate(
-      { _id: payment._id, $expr: { $lt: ['$visitsUsed', '$visitCount'] } },
-      {
-        $inc: { visitsUsed: 1 },
-        $push: { usageHistory: { visit: visit._id, property: visit.property, usedAt: new Date() } }
-      },
-      { new: true }
+    const alreadyCounted = (payment.usageHistory || []).some(
+      (u) => u.visit.toString() === visit._id.toString()
     );
-    if (!consumed) {
-      throw conflict('All visits in this package have already been used', 'PACKAGE_EXHAUSTED');
+
+    if (!alreadyCounted) {
+      const consumed = await VisitPayment.findOneAndUpdate(
+        { _id: payment._id, $expr: { $lt: ['$visitsUsed', '$visitCount'] } },
+        {
+          $inc: { visitsUsed: 1 },
+          $push: { usageHistory: { visit: visit._id, property: visit.property, usedAt: new Date() } }
+        },
+        { new: true }
+      );
+      if (!consumed) {
+        throw conflict('All visits in this package have already been used', 'PACKAGE_EXHAUSTED');
+      }
     }
   }
 
@@ -346,14 +632,16 @@ export const approveAdminVisit = asyncHandler(async (req, res) => {
   visit.approvedAt = new Date();
   await visit.save();
 
-  await createAndEmitUserNotification({
-    userId: visit.user,
-    type: 'VISIT_APPROVED',
-    socketEvent: 'visit:approved',
-    title: 'Property Visit Approved',
-    message: `Your visit ${visit.code} on ${visit.date} (${visit.slotLabel}) has been approved.`,
-    data: { refType: 'Visit', refId: visit._id.toString(), url: '/my-visits' }
-  });
+  if (visit.user) {
+    await createAndEmitUserNotification({
+      userId: visit.user,
+      type: 'VISIT_APPROVED',
+      socketEvent: 'visit:approved',
+      title: 'Property Visit Approved',
+      message: `Your visit ${visit.code} on ${visit.date} (${visit.slotLabel}) has been approved.`,
+      data: { refType: 'Visit', refId: visit._id.toString(), url: '/my-visits' }
+    });
+  }
 
   await recordAudit({
     actor: req.user._id,
@@ -376,14 +664,16 @@ export const rejectAdminVisit = asyncHandler(async (req, res) => {
   visit.rejectionReason = req.body.reason || 'Rejected by admin';
   await visit.save();
 
-  await createAndEmitUserNotification({
-    userId: visit.user,
-    type: 'VISIT_REJECTED',
-    socketEvent: 'visit:rejected',
-    title: 'Property Visit Rejected',
-    message: `Your visit ${visit.code} was rejected: ${visit.rejectionReason}`,
-    data: { refType: 'Visit', refId: visit._id.toString(), url: '/my-visits' }
-  });
+  if (visit.user) {
+    await createAndEmitUserNotification({
+      userId: visit.user,
+      type: 'VISIT_REJECTED',
+      socketEvent: 'visit:rejected',
+      title: 'Property Visit Rejected',
+      message: `Your visit ${visit.code} was rejected: ${visit.rejectionReason}`,
+      data: { refType: 'Visit', refId: visit._id.toString(), url: '/my-visits' }
+    });
+  }
 
   await recordAudit({
     actor: req.user._id,

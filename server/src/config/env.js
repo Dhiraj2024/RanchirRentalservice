@@ -43,6 +43,7 @@ export const env = {
   },
 
   brevoApiKey: process.env.BREVO_API_KEY || '',
+  brevoSmtpLogin: process.env.BREVO_SMTP_LOGIN || '',
   emailFrom: process.env.EMAIL_FROM || 'no-reply@ranchirentalservice.com',
   appName: process.env.APP_NAME || 'Ranchi Rental Service',
 

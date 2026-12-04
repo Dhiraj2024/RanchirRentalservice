@@ -5,6 +5,16 @@ import { env, validateRequiredEnv } from './config/env.js';
 import { startVisitHoldExpiryJob } from './jobs/expireVisitHolds.job.js';
 import { startPendingBookingExpiryJob } from './jobs/expirePendingBookings.job.js';
 import { initSocketServer } from './sockets/index.js';
+// import cors from 'cors';
+// app.use(
+//   cors({
+//     origin: [
+//       'http://localhost:5173',
+//       'https://goldmine-retiree-skater.ngrok-free.dev',
+//     ],
+//     credentials: true,
+//   })
+// );
 
 const startServer = async () => {
   validateRequiredEnv();

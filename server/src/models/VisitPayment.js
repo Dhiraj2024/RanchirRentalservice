@@ -34,7 +34,7 @@ const visitPaymentSchema = new mongoose.Schema(
     package: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'VisitPackage',
-      required: true
+      default: null
     },
     packageName: {
       type: String,
