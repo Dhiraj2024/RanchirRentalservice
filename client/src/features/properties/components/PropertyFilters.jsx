@@ -75,7 +75,7 @@ export function PropertyFilters({ filters, onChange, onReset }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 pt-1">
-        <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
+        {/* <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
           <SlidersHorizontal className="w-3.5 h-3.5" />
           <span>Price/day:</span>
           <input
@@ -95,7 +95,7 @@ export function PropertyFilters({ filters, onChange, onReset }) {
             onChange={(e) => onChange({ ...filters, maxPrice: e.target.value, page: 1 })}
             className="w-20 px-2 py-1 rounded-md border border-slate-300 text-xs"
           />
-        </div>
+        </div> */}
 
         <select
           value={filters.sort || 'newest'}
