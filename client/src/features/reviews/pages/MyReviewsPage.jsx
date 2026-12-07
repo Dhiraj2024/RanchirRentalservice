@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Star } from 'lucide-react';
+import { Edit3, Star } from 'lucide-react';
 import { api } from '../../../services/api.js';
+import { reviewSchema } from '../../../validations/bookingVisit.schema.js';
 import { Loader } from '../../../components/common/Loader.jsx';
 
 export default function MyReviewsPage() {
@@ -10,6 +11,9 @@ export default function MyReviewsPage() {
   const [targetId, setTargetId] = useState('');
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [editRating, setEditRating] = useState(5);
+  const [editComment, setEditComment] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -36,6 +40,21 @@ export default function MyReviewsPage() {
       setMessage('Review submitted for admin moderation.');
       setError('');
       qc.invalidateQueries({ queryKey: ['reviews', 'my'] });
+      qc.invalidateQueries({ queryKey: ['properties', 'reviews'] });
+      qc.invalidateQueries({ queryKey: ['properties', 'public'] });
+    },
+    onError: (err) => setError(err.message)
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, ...payload }) => api.put(`/reviews/${id}`, payload),
+    onSuccess: () => {
+      setEditingId(null);
+      setMessage('Review updated successfully.');
+      setError('');
+      qc.invalidateQueries({ queryKey: ['reviews', 'my'] });
+      qc.invalidateQueries({ queryKey: ['properties', 'reviews'] });
+      qc.invalidateQueries({ queryKey: ['properties', 'public'] });
     },
     onError: (err) => setError(err.message)
   });
@@ -155,20 +174,100 @@ export default function MyReviewsPage() {
       </form>
 
       <div className="space-y-3">
-        {reviews.map((r) => (
-          <div key={r._id} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="font-bold text-slate-900">{r.property?.name}</div>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
-                {r.status}
-              </span>
+        {reviews.map((r) => {
+          const isEditing = editingId === r._id;
+          return (
+            <div key={r._id} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-slate-900">{r.property?.name}</div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                    {r.status}
+                  </span>
+                  {!isEditing && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingId(r._id);
+                        setEditRating(Number(r.rating || 5));
+                        setEditComment(r.comment || '');
+                        setError('');
+                        setMessage('');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" /> Edit
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {isEditing ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const parsed = reviewSchema.safeParse({
+                      rating: editRating,
+                      comment: editComment
+                    });
+                    if (!parsed.success) {
+                      setError(parsed.error.errors[0].message);
+                      return;
+                    }
+                    updateMutation.mutate({ id: r._id, ...parsed.data });
+                  }}
+                  className="space-y-2 pt-1"
+                >
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setEditRating(n)}
+                        className="p-0.5"
+                      >
+                        <Star
+                          className={`w-4 h-4 ${
+                            n <= editRating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                  <textarea
+                    rows="2"
+                    value={editComment}
+                    onChange={(e) => setEditComment(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={updateMutation.isPending}
+                      className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold"
+                    >
+                      {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(null)}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <div className="flex items-center gap-1 text-amber-500 text-xs font-semibold">
+                    <Star className="w-4 h-4 fill-amber-400" /> {r.rating} / 5
+                  </div>
+                  <p className="text-sm text-slate-700">{r.comment}</p>
+                </>
+              )}
             </div>
-            <div className="flex items-center gap-1 text-amber-500 text-xs font-semibold">
-              <Star className="w-4 h-4 fill-amber-400" /> {r.rating} / 5
-            </div>
-            <p className="text-sm text-slate-700">{r.comment}</p>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

@@ -181,7 +181,13 @@ describe('Visit Cart — Multi-Property Visits, Dynamic Tier Pricing & Property-
         propertyIds: [propA, propB],
         date: visitDate,
         slot: 2,
-        customer: { name: 'Guest', mobile: '9876511111', profession: 'Student', peopleCount: 1 }
+        customer: {
+          name: 'Guest',
+          email: 'guest@ranchirental.test',
+          mobile: '9876511111',
+          profession: 'Student',
+          peopleCount: 1
+        }
       });
     expect(unauth.status).toBe(401);
 
@@ -272,6 +278,7 @@ describe('Visit Cart — Multi-Property Visits, Dynamic Tier Pricing & Property-
         slot: 3,
         customer: {
           name: 'Cart Customer Two',
+          email: 'cartuser2@ranchirental.test',
           mobile: '9876522222',
           profession: 'Working',
           peopleCount: 1
@@ -290,6 +297,7 @@ describe('Visit Cart — Multi-Property Visits, Dynamic Tier Pricing & Property-
         slot: 3,
         customer: {
           name: 'Cart Customer Two',
+          email: 'cartuser2@ranchirental.test',
           mobile: '9876522222',
           profession: 'Working',
           peopleCount: 1
@@ -299,24 +307,42 @@ describe('Visit Cart — Multi-Property Visits, Dynamic Tier Pricing & Property-
     expect(deltaHold.body.data.visit.totalCharges).toBe(150);
   });
 
-  it('allows adding available properties to an existing visit and rejects already-booked properties', async () => {
-    // User 1 tries to add Property Delta (already held at slot 3 by User 2) -> rejected
-    const addConflict = await request(app)
-      .patch(`/api/visits/${heldCartVisitId}/properties`)
-      .set('Authorization', `Bearer ${userToken}`)
-      .send({ propertyIds: [propD] });
-    expect(addConflict.status).toBe(409);
-    expect(addConflict.body.message).toContain('Property Delta');
-
-    // User 1 adds free Property Epsilon -> succeeds and increases count & totalCharges (3 -> 4 = ₹499)
-    const addOk = await request(app)
+  it('locks properties on an already-paid & scheduled visit and requires a new Visit Cart checkout for additional properties', async () => {
+    // Since User 1 already submitted UTR payment & scheduled heldCartVisitId, adding properties is blocked (409 VISIT_LOCKED)
+    const addLocked = await request(app)
       .patch(`/api/visits/${heldCartVisitId}/properties`)
       .set('Authorization', `Bearer ${userToken}`)
       .send({ propertyIds: [propE] });
-    expect(addOk.status).toBe(200);
-    expect(addOk.body.data.propertyCount).toBe(4);
-    expect(addOk.body.data.properties.map((p) => p.name)).toContain('Property Epsilon');
-    expect(addOk.body.data.totalCharges).toBe(499);
+    expect(addLocked.status).toBe(409);
+    expect(addLocked.body.code).toBe('VISIT_LOCKED');
+
+    // Verify existing visit record still only has its original 3 properties
+    const myVisits = await request(app)
+      .get('/api/visits/my')
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(myVisits.status).toBe(200);
+    expect(myVisits.body.data[0].propertyCount).toBe(3);
+
+    // User 1 starts a separate Visit Cart checkout for Property Epsilon
+    const newCheckout = await request(app)
+      .post('/api/visits/cart/hold')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({
+        propertyIds: [propE],
+        date: visitDate,
+        slot: 4,
+        customer: {
+          name: 'Cart Customer One',
+          email: 'cartuser1@ranchirental.test',
+          mobile: '9876511111',
+          profession: 'Student',
+          peopleCount: 2
+        }
+      });
+    expect(newCheckout.status).toBe(201);
+    expect(newCheckout.body.data.visit._id).not.toBe(heldCartVisitId);
+    expect(newCheckout.body.data.visit.propertyCount).toBe(1);
+    expect(newCheckout.body.data.visit.totalCharges).toBe(150);
   });
 
   it('supports adding packages without explicit name, applies online discounts ONLY to UPI (never cash/offline), and handles >3 rules cleanly', async () => {

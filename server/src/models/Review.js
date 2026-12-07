@@ -37,7 +37,7 @@ const reviewSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['PENDING', 'APPROVED', 'REJECTED'],
+      enum: ['PENDING', 'APPROVED', 'HIDDEN', 'REJECTED'],
       default: 'PENDING'
     },
     isFeatured: {
@@ -71,6 +71,13 @@ reviewSchema.index(
   {
     unique: true,
     partialFilterExpression: { visit: { $type: 'objectId' } }
+  }
+);
+reviewSchema.index(
+  { user: 1, property: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { booking: null, visit: null }
   }
 );
 

@@ -98,7 +98,9 @@ export const sendBrevoEmail = async ({ to, subject, htmlContent, textContent, de
 
     throw new ApiError(
       502,
-      `Failed to deliver verification email via Brevo (${upstreamMsg})`,
+      env.isProd
+        ? 'Failed to deliver verification email. Please try again later.'
+        : `Failed to deliver verification email via Brevo (${upstreamMsg})`,
       'EMAIL_DELIVERY_FAILED'
     );
   }

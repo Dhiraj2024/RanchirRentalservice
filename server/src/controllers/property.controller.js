@@ -5,6 +5,16 @@ import { Locality, Property, RoomBooking, Visit } from '../models/index.js';
 import { ApiError, badRequest, conflict, notFound } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { recordAudit } from '../services/audit.service.js';
+import { escapeRegex } from '../middleware/sanitizeRequest.js';
+import { isSupportedImageBuffer } from '../middleware/upload.js';
+
+const ALLOWED_PROPERTY_STATUSES = new Set([
+  'VISIT',
+  'AVAILABLE',
+  'BOOKED',
+  'UPCOMING',
+  'UNAVAILABLE'
+]);
 
 const PUBLIC_POPULATE = [
   { path: 'locality', select: 'name slug' },
@@ -66,26 +76,30 @@ export const listPublicProperties = asyncHandler(async (req, res) => {
     filter.amenities = { $all: amenityIds };
   }
 
-  if (req.query.minPrice || req.query.maxPrice) {
+  const minPrice = Number(req.query.minPrice);
+  const maxPrice = Number(req.query.maxPrice);
+  if ((req.query.minPrice && Number.isFinite(minPrice)) || (req.query.maxPrice && Number.isFinite(maxPrice))) {
     filter.pricePerDay = {};
-    if (req.query.minPrice) filter.pricePerDay.$gte = Number(req.query.minPrice);
-    if (req.query.maxPrice) filter.pricePerDay.$lte = Number(req.query.maxPrice);
+    if (req.query.minPrice && Number.isFinite(minPrice)) filter.pricePerDay.$gte = Math.max(0, minPrice);
+    if (req.query.maxPrice && Number.isFinite(maxPrice)) filter.pricePerDay.$lte = Math.max(0, maxPrice);
   }
 
   if (req.query.featured === 'true') {
     filter.isFeatured = true;
   }
 
-  if (req.query.availabilityStatus) {
-    filter.availabilityStatus = req.query.availabilityStatus;
+  if (req.query.availabilityStatus && ALLOWED_PROPERTY_STATUSES.has(String(req.query.availabilityStatus))) {
+    filter.availabilityStatus = String(req.query.availabilityStatus);
   }
 
   if (req.query.q && String(req.query.q).trim()) {
-    const q = String(req.query.q).trim();
-    filter.$or = [
-      { name: { $regex: q, $options: 'i' } },
-      { description: { $regex: q, $options: 'i' } }
-    ];
+    const q = escapeRegex(req.query.q);
+    if (q) {
+      filter.$or = [
+        { name: { $regex: q, $options: 'i' } },
+        { description: { $regex: q, $options: 'i' } }
+      ];
+    }
   }
 
   let sort = { isFeatured: -1, createdAt: -1 };
@@ -150,8 +164,7 @@ export const getPropertyAvailability = asyncHandler(async (req, res) => {
       checkOutTime: property.checkOutTime,
       blockedRanges: (property.blockedRanges || []).map((r) => ({
         from: r.from,
-        to: r.to,
-        reason: r.reason
+        to: r.to
       })),
       confirmedRanges: (property.confirmedRanges || []).map((r) => ({
         from: r.from,
@@ -172,19 +185,21 @@ export const listAdminProperties = asyncHandler(async (req, res) => {
   if (req.query.locality && mongoose.Types.ObjectId.isValid(req.query.locality)) {
     filter.locality = req.query.locality;
   }
-  if (req.query.status) {
-    filter.availabilityStatus = req.query.status;
+  if (req.query.status && ALLOWED_PROPERTY_STATUSES.has(String(req.query.status))) {
+    filter.availabilityStatus = String(req.query.status);
   }
   if (req.query.featured === 'true') {
     filter.isFeatured = true;
   }
   if (req.query.q && String(req.query.q).trim()) {
-    const q = String(req.query.q).trim();
-    filter.$or = [
-      { name: { $regex: q, $options: 'i' } },
-      { 'owner.name': { $regex: q, $options: 'i' } },
-      { 'owner.mobile': { $regex: q, $options: 'i' } }
-    ];
+    const q = escapeRegex(req.query.q);
+    if (q) {
+      filter.$or = [
+        { name: { $regex: q, $options: 'i' } },
+        { 'owner.name': { $regex: q, $options: 'i' } },
+        { 'owner.mobile': { $regex: q, $options: 'i' } }
+      ];
+    }
   }
 
   const [items, total] = await Promise.all([
@@ -452,17 +467,26 @@ const uploadBufferToCloudinary = (buffer) =>
   });
 
 export const uploadPropertyImages = asyncHandler(async (req, res) => {
+  const files = req.files || [];
+  if (!files.length) {
+    throw badRequest('Please select at least one image file to upload', 'NO_FILES');
+  }
+
+  for (const file of files) {
+    if (!isSupportedImageBuffer(file.buffer)) {
+      throw badRequest(
+        'Uploaded file content does not match an allowed image format (JPG, PNG, WEBP, AVIF)',
+        'INVALID_FILE_TYPE'
+      );
+    }
+  }
+
   if (!isCloudinaryConfigured()) {
     throw new ApiError(
       500,
       'Cloudinary is not configured. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.',
       'CLOUDINARY_NOT_CONFIGURED'
     );
-  }
-
-  const files = req.files || [];
-  if (!files.length) {
-    throw badRequest('Please select at least one image file to upload', 'NO_FILES');
   }
 
   const uploaded = await Promise.all(files.map((file) => uploadBufferToCloudinary(file.buffer)));
@@ -475,9 +499,9 @@ export const uploadPropertyImages = asyncHandler(async (req, res) => {
 });
 
 export const deleteUploadedImage = asyncHandler(async (req, res) => {
-  const publicId = req.query.publicId || req.params.publicId;
-  if (!publicId) {
-    throw badRequest('publicId is required');
+  const publicId = String(req.query.publicId || req.params.publicId || '').trim();
+  if (!publicId || !publicId.startsWith('ranchi-rental-service/properties/')) {
+    throw badRequest('Valid property image publicId is required', 'INVALID_PUBLIC_ID');
   }
 
   if (isCloudinaryConfigured()) {

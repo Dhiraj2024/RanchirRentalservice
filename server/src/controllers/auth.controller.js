@@ -24,16 +24,21 @@ const sanitizeUser = (user) => ({
 });
 
 const signToken = (user) =>
-  jwt.sign({ sub: user._id.toString(), role: user.role }, env.jwtSecret, {
-    expiresIn: env.jwtExpiresIn
-  });
+  jwt.sign(
+    { sub: user._id.toString(), role: user.role, ver: user.tokenVersion ?? 0 },
+    env.jwtSecret,
+    {
+      expiresIn: env.jwtExpiresIn,
+      algorithm: 'HS256'
+    }
+  );
 
 const setAuthCookie = (res, token) => {
   res.cookie('token', token, {
     httpOnly: true,
     secure: env.isProd,
     sameSite: env.isProd ? 'none' : 'lax',
-    maxAge: 60 * 24 * 60 * 60 * 1000
+    maxAge: 7 * 24 * 60 * 60 * 1000
   });
 };
 
@@ -135,7 +140,23 @@ export const login = asyncHandler(async (req, res) => {
   });
 });
 
-export const logout = asyncHandler(async (_req, res) => {
+export const logout = asyncHandler(async (req, res) => {
+  const cookieToken = req.cookies?.token;
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+  const token = cookieToken || bearerToken;
+
+  if (token) {
+    try {
+      const payload = jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] });
+      if (payload?.sub) {
+        await User.updateOne({ _id: payload.sub }, { $inc: { tokenVersion: 1 } });
+      }
+    } catch {
+      // Ignore invalid/expired token during logout
+    }
+  }
+
   res.clearCookie('token', {
     httpOnly: true,
     secure: env.isProd,
@@ -224,6 +245,7 @@ export const resetPassword = asyncHandler(async (req, res) => {
   user.passwordHash = await bcrypt.hash(newPassword, 12);
   user.failedLoginCount = 0;
   user.lockUntil = null;
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
   await user.save();
 
   await recordAudit({

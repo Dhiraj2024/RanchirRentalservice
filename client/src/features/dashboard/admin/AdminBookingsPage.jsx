@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessageCircle, Phone, Plus, X } from 'lucide-react';
 import { api } from '../../../services/api.js';
+import { AdminDateFilter } from '../../../components/common/AdminDateFilter.jsx';
 import { Loader } from '../../../components/common/Loader.jsx';
 
 const INITIAL_OFFLINE_BOOKING = {
@@ -30,17 +31,22 @@ export default function AdminBookingsPage({ source = 'ONLINE' }) {
   const isOffline = source === 'OFFLINE';
   const qc = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('');
+  const [dateFilter, setDateFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [offlineForm, setOfflineForm] = useState(INITIAL_OFFLINE_BOOKING);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
   const { data, isLoading } = useQuery({
-    queryKey: ['admin', 'bookings', source, statusFilter],
+    queryKey: ['admin', 'bookings', source, statusFilter, dateFilter],
     queryFn: async () =>
       (
         await api.get('/admin/bookings', {
-          params: { source, status: statusFilter || undefined }
+          params: {
+            source,
+            status: statusFilter || undefined,
+            date: dateFilter || undefined
+          }
         })
       ).data
   });
@@ -132,6 +138,7 @@ export default function AdminBookingsPage({ source = 'ONLINE' }) {
               Create Offline Booking
             </button>
           )}
+          <AdminDateFilter value={dateFilter} onChange={setDateFilter} />
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -193,6 +200,7 @@ export default function AdminBookingsPage({ source = 'ONLINE' }) {
                       <div className="text-xs text-slate-500">{displayEmail}</div>
                       <div className="text-xs text-slate-500">
                         {displayMobile}
+                        {b.customer?.profession ? ` • ${b.customer.profession}` : ''}
                         {b.customer?.peopleCount ? ` • ${b.customer.peopleCount} pax` : ''}
                       </div>
                     </td>

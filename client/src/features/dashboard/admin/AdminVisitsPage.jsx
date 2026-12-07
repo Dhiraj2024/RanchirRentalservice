@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, MessageCircle, Phone, Plus, X } from 'lucide-react';
 import { api } from '../../../services/api.js';
+import { AdminDateFilter } from '../../../components/common/AdminDateFilter.jsx';
 import { Loader } from '../../../components/common/Loader.jsx';
 
 const SLOT_LABELS = [
@@ -43,6 +44,7 @@ export default function AdminVisitsPage({ source = 'ONLINE' }) {
   const isOffline = source === 'OFFLINE';
   const qc = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('');
+  const [dateFilter, setDateFilter] = useState('');
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [offlineForm, setOfflineForm] = useState(INITIAL_OFFLINE_FORM);
@@ -50,13 +52,14 @@ export default function AdminVisitsPage({ source = 'ONLINE' }) {
   const [notice, setNotice] = useState('');
 
   const { data, isLoading } = useQuery({
-    queryKey: ['admin', 'visits', source, statusFilter, search],
+    queryKey: ['admin', 'visits', source, statusFilter, dateFilter, search],
     queryFn: async () =>
       (
         await api.get('/admin/visits', {
           params: {
             source,
             status: statusFilter || undefined,
+            date: dateFilter || undefined,
             q: search.trim() || undefined
           }
         })
@@ -186,6 +189,7 @@ export default function AdminVisitsPage({ source = 'ONLINE' }) {
             placeholder="Search ID, customer, UTR, property..."
             className="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white min-w-[220px]"
           />
+          <AdminDateFilter value={dateFilter} onChange={setDateFilter} />
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}

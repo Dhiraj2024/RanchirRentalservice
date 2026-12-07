@@ -31,7 +31,7 @@ const USER_EVENTS = [
 ];
 
 export function NotificationProvider({ children }) {
-  const { isAuthenticated, isAdmin, token } = useAuth();
+  const { isAuthenticated, isAdmin } = useAuth();
   const qc = useQueryClient();
   const [notifications, setNotifications] = useState([]);
   const [adminPending, setAdminPending] = useState([]);
@@ -66,9 +66,9 @@ export function NotificationProvider({ children }) {
   }, [loadNotifications]);
 
   useEffect(() => {
-    if (!isAuthenticated || !token) return undefined;
+    if (!isAuthenticated) return undefined;
 
-    const socket = createSocketConnection(token);
+    const socket = createSocketConnection();
 
     const handleIncoming = (notif) => {
       if (isAdmin && notif?.recipientRole === 'admin') {
@@ -95,7 +95,7 @@ export function NotificationProvider({ children }) {
       events.forEach((ev) => socket.off(ev, handleIncoming));
       socket.disconnect();
     };
-  }, [isAuthenticated, isAdmin, token, qc]);
+  }, [isAuthenticated, isAdmin, qc]);
 
   const markRead = async (id) => {
     await api.patch(`/notifications/${id}/read`);

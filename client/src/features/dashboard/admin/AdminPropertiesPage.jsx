@@ -45,6 +45,52 @@ const EMPTY_FORM = {
   }
 };
 
+const SHARE_FIELD_OPTIONS = [
+  { key: 'name', label: 'Property Name', defaultChecked: true },
+  { key: 'locality', label: 'Locality', defaultChecked: true },
+  { key: 'propertyType', label: 'Property Type', defaultChecked: true },
+  { key: 'suitableFor', label: 'Suitable For', defaultChecked: true },
+  { key: 'amenities', label: 'Amenities', defaultChecked: false },
+  { key: 'pricePerDay', label: 'Daily Price', defaultChecked: false },
+  { key: 'timings', label: 'Check-in / Check-out Timings', defaultChecked: false },
+  { key: 'availabilityStatus', label: 'Availability Status', defaultChecked: false },
+  { key: 'url', label: 'Property Link', defaultChecked: true }
+];
+
+const DEFAULT_SHARE_FIELDS = Object.fromEntries(
+  SHARE_FIELD_OPTIONS.map((f) => [f.key, f.defaultChecked])
+);
+
+const formatShareText = (items, fields) =>
+  items
+    .map((p) => {
+      const lines = [];
+      if (fields.name && p.name) lines.push(`Property: ${p.name}`);
+      if (fields.locality && p.locality) lines.push(`Locality: ${p.locality}`);
+      if (fields.propertyType && p.propertyType) lines.push(`Property Type: ${p.propertyType}`);
+      if (fields.suitableFor) {
+        lines.push(`Suitable For: ${p.suitableFor?.length ? p.suitableFor.join(', ') : 'All'}`);
+      }
+      if (fields.amenities) {
+        lines.push(`Amenities: ${p.amenities?.length ? p.amenities.join(', ') : 'None listed'}`);
+      }
+      if (fields.pricePerDay && p.pricePerDay !== undefined) {
+        lines.push(`Daily Price: ₹${p.pricePerDay}/day`);
+      }
+      if (fields.timings && (p.checkInTime || p.checkOutTime)) {
+        lines.push(
+          `Timings: Check-in ${p.checkInTime || '—'} / Check-out ${p.checkOutTime || '—'}`
+        );
+      }
+      if (fields.availabilityStatus && p.availabilityStatus) {
+        lines.push(`Availability Status: ${p.availabilityStatus}`);
+      }
+      if (fields.url && p.url) lines.push(`Property Link: ${p.url}`);
+      return lines.join('\n');
+    })
+    .filter(Boolean)
+    .join('\n\n');
+
 export default function AdminPropertiesPage() {
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
@@ -52,6 +98,9 @@ export default function AdminPropertiesPage() {
   const [localityFilter, setLocalityFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [shareFields, setShareFields] = useState(() => ({ ...DEFAULT_SHARE_FIELDS }));
+  const [sharing, setSharing] = useState(false);
   const [blockedModalProp, setBlockedModalProp] = useState(null);
   const [blockedRanges, setBlockedRanges] = useState([]);
   const [newRange, setNewRange] = useState({ from: '', to: '', reason: 'Unavailable' });
@@ -228,26 +277,41 @@ export default function AdminPropertiesPage() {
     });
   };
 
-  const handleShareSelected = async () => {
+  const handleShareSelected = () => {
     if (!selectedIds.length) return;
+    setError('');
+    setShareFields({ ...DEFAULT_SHARE_FIELDS });
+    setShareModalOpen(true);
+  };
+
+  const executeShare = async (preferCopyOnly = false) => {
+    if (!selectedIds.length) return;
+    const hasSelectedField = Object.values(shareFields).some(Boolean);
+    if (!hasSelectedField) {
+      setError('Select at least one property field to share.');
+      return;
+    }
+
+    setSharing(true);
+    setError('');
     try {
       const res = await api.post('/admin/properties/share-links', { propertyIds: selectedIds });
-      const items = res.data.data;
-      const text = items
-        .map(
-          (p) =>
-            `${p.name} (${p.locality}) - ${p.propertyType} | ₹${p.pricePerDay}/day | ${p.url}`
-        )
-        .join('\n');
+      const items = res.data.data || [];
+      const text = formatShareText(items, shareFields);
 
-      if (navigator.share) {
+      if (!preferCopyOnly && navigator.share) {
         await navigator.share({ title: 'Ranchi Rental Service Properties', text });
       } else {
         await navigator.clipboard.writeText(text);
-        setNotice(`Copied public share details for ${items.length} property(s).`);
+        setNotice(`Copied selected share details for ${items.length} property(s).`);
       }
+      setShareModalOpen(false);
     } catch (err) {
-      setError(err.message);
+      if (err?.name !== 'AbortError') {
+        setError(err.message || 'Failed to share property details');
+      }
+    } finally {
+      setSharing(false);
     }
   };
 
@@ -377,7 +441,7 @@ export default function AdminPropertiesPage() {
                       <img
                         src={p.images?.[0]?.url || 'https://placehold.co/80x60?text=Room'}
                         alt=""
-                        className="w-14 h-10 rounded-lg object-cover bg-slate-100 shrink-0"
+                        className="w-16 h-12 rounded-lg object-contain bg-slate-100 shrink-0"
                       />
                       <div>
                         <div className="font-semibold text-slate-900">{p.name}</div>
@@ -788,7 +852,7 @@ export default function AdminPropertiesPage() {
               {/* Images Upload & Reorder */}
               <div className="space-y-2 border-t border-slate-100 pt-3">
                 <label className="block text-xs font-semibold text-slate-600">
-                  Property Images (Cloudinary, images only — no videos)
+                  Property Images (Portrait &amp; landscape accepted — original aspect ratio preserved)
                 </label>
                 <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-dashed border-slate-300 text-sm font-medium text-slate-700 cursor-pointer hover:bg-slate-50">
                   <Upload className="w-4 h-4" />
@@ -806,7 +870,9 @@ export default function AdminPropertiesPage() {
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
                     {form.images.map((img, idx) => (
                       <div key={`${img.url}-${idx}`} className="relative rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
-                        <img src={img.url} alt="" className="w-full h-24 object-cover" />
+                        <div className="h-28 bg-slate-100 flex items-center justify-center p-1">
+                          <img src={img.url} alt="" className="max-w-full max-h-full object-contain" />
+                        </div>
                         <div className="flex items-center justify-between p-1 bg-white">
                           <button
                             type="button"
@@ -946,6 +1012,100 @@ export default function AdminPropertiesPage() {
                 className="px-4 py-2 rounded-lg bg-brand-600 text-white text-xs font-semibold"
               >
                 Save Blocked Dates
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {shareModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="font-bold text-slate-900">Share Property Details</h2>
+                <p className="text-xs text-slate-500">
+                  Select which fields to include for {selectedIds.length} selected property(s).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between text-xs">
+              <button
+                type="button"
+                onClick={() =>
+                  setShareFields(
+                    Object.fromEntries(SHARE_FIELD_OPTIONS.map((f) => [f.key, true]))
+                  )
+                }
+                className="text-brand-600 font-semibold hover:underline"
+              >
+                Select All
+              </button>
+              <button
+                type="button"
+                onClick={() => setShareFields({ ...DEFAULT_SHARE_FIELDS })}
+                className="text-slate-600 font-medium hover:underline"
+              >
+                Reset Defaults
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 max-h-72 overflow-y-auto pr-1">
+              {SHARE_FIELD_OPTIONS.map((field) => (
+                <label
+                  key={field.key}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer text-sm text-slate-800"
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(shareFields[field.key])}
+                    onChange={() =>
+                      setShareFields((prev) => ({
+                        ...prev,
+                        [field.key]: !prev[field.key]
+                      }))
+                    }
+                    className="rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                  />
+                  <span>{field.label}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                <button
+                  type="button"
+                  disabled={sharing || !Object.values(shareFields).some(Boolean)}
+                  onClick={() => executeShare(true)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {sharing ? 'Preparing...' : 'Copy Text'}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={sharing || !Object.values(shareFields).some(Boolean)}
+                onClick={() => executeShare(false)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 disabled:opacity-50"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                {sharing ? 'Sharing...' : 'Share Selected'}
               </button>
             </div>
           </div>

@@ -23,7 +23,7 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
 
   let payload;
   try {
-    payload = jwt.verify(token, env.jwtSecret);
+    payload = jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] });
   } catch {
     throw unauthorized('Invalid or expired session. Please log in again.', 'INVALID_TOKEN');
   }
@@ -34,6 +34,9 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
   }
   if (user.status === 'blocked') {
     throw forbidden('Your account has been blocked by the administrator', 'ACCOUNT_BLOCKED');
+  }
+  if ((payload.ver ?? 0) !== (user.tokenVersion ?? 0)) {
+    throw unauthorized('Session has been revoked. Please log in again.', 'SESSION_REVOKED');
   }
 
   req.user = user;

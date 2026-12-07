@@ -5,6 +5,7 @@ import {
 } from '../models/index.js';
 import { badRequest, notFound } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { getIstDayRange, isValidDateString, normalizeDateQuery } from '../utils/dateHelpers.js';
 import { recordAudit } from '../services/audit.service.js';
 import { createAndEmitUserNotification } from '../services/notification.service.js';
 
@@ -15,6 +16,13 @@ export const listAdminRefunds = asyncHandler(async (req, res) => {
 
   const filter = {};
   if (req.query.status) filter.status = req.query.status;
+  const targetDate = normalizeDateQuery(req.query.date);
+  if (targetDate) {
+    if (!isValidDateString(targetDate)) {
+      throw badRequest('Invalid date filter; expected YYYY-MM-DD', 'INVALID_DATE');
+    }
+    filter.createdAt = getIstDayRange(targetDate);
+  }
 
   const [items, total] = await Promise.all([
     Refund.find(filter)

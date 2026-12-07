@@ -18,10 +18,12 @@ import {
 import {
   approveAdminReview,
   deleteAdminReview,
+  hideAdminReview,
   listAdminReviews,
   rejectAdminReview,
   toggleAdminReviewFeatured
 } from '../controllers/review.controller.js';
+import { adminReviewsQuerySchema } from '../validations/review.schema.js';
 import {
   createAdminMaster,
   deleteAdminMaster,
@@ -78,8 +80,13 @@ import {
 import {
   adminCashVisitSchema,
   adminOfflineVisitSchema,
+  rejectVisitSchema,
   visitPackageSchema
 } from '../validations/visit.schema.js';
+import {
+  masterTypeParamSchema,
+  updateAdminSettingsSchema
+} from '../validations/master.schema.js';
 import { rejectPaymentSchema } from '../validations/payment.schema.js';
 import { authenticate } from '../middleware/auth.js';
 import { requireRole } from '../middleware/role.js';
@@ -126,19 +133,23 @@ router.post(
 
 // Settings
 router.get('/settings', getAdminSettings);
-router.put('/settings', updateAdminSettings);
+router.put('/settings', validate({ body: updateAdminSettingsSchema }), updateAdminSettings);
 
 // Master data CRUD
-router.get('/master/:type', listAdminMaster);
-router.post('/master/:type', validate({ body: masterItemSchema }), createAdminMaster);
+router.get('/master/:type', validate({ params: masterTypeParamSchema }), listAdminMaster);
+router.post(
+  '/master/:type',
+  validate({ params: masterTypeParamSchema, body: masterItemSchema }),
+  createAdminMaster
+);
 router.put(
   '/master/:type/:id',
-  validate({ params: z.object({ type: z.string(), id: objectIdSchema }), body: masterItemSchema.partial() }),
+  validate({ params: masterTypeParamSchema.extend({ id: objectIdSchema }), body: masterItemSchema.partial() }),
   updateAdminMaster
 );
 router.delete(
   '/master/:type/:id',
-  validate({ params: z.object({ type: z.string(), id: objectIdSchema }) }),
+  validate({ params: masterTypeParamSchema.extend({ id: objectIdSchema }) }),
   deleteAdminMaster
 );
 
@@ -194,7 +205,7 @@ router.get('/visits', listAdminVisits);
 router.post('/visits/offline', validate({ body: adminOfflineVisitSchema }), createAdminOfflineVisit);
 router.post('/visits/cash', validate({ body: adminCashVisitSchema }), recordAdminCashVisit);
 router.patch('/visits/:id/approve', validate({ params: idParam }), approveAdminVisit);
-router.patch('/visits/:id/reject', validate({ params: idParam }), rejectAdminVisit);
+router.patch('/visits/:id/reject', validate({ params: idParam, body: rejectVisitSchema }), rejectAdminVisit);
 router.patch('/visits/:id/complete', validate({ params: idParam }), completeAdminVisit);
 
 // Payments (Visit & Room + Shared Rejection / Duplicate Override)
@@ -229,8 +240,9 @@ router.patch('/customers/:id/unblock', validate({ params: idParam }), unblockCus
 router.delete('/customers/:id', validate({ params: idParam }), deleteCustomer);
 
 // Reviews moderation
-router.get('/reviews', listAdminReviews);
+router.get('/reviews', validate({ query: adminReviewsQuerySchema }), listAdminReviews);
 router.patch('/reviews/:id/approve', validate({ params: idParam }), approveAdminReview);
+router.patch('/reviews/:id/hide', validate({ params: idParam }), hideAdminReview);
 router.patch('/reviews/:id/reject', validate({ params: idParam }), rejectAdminReview);
 router.patch('/reviews/:id/feature', validate({ params: idParam }), toggleAdminReviewFeatured);
 router.delete('/reviews/:id', validate({ params: idParam }), deleteAdminReview);

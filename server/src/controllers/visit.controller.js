@@ -9,7 +9,8 @@ import {
 import { VISIT_SLOTS } from '../models/Visit.js';
 import { badRequest, conflict, notFound } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { isPastDate, isValidDateString } from '../utils/dateHelpers.js';
+import { isPastDate, isValidDateString, normalizeDateQuery } from '../utils/dateHelpers.js';
+import { escapeRegex } from '../middleware/sanitizeRequest.js';
 import { generateCode } from '../utils/generateId.js';
 import { recordAudit } from '../services/audit.service.js';
 import {
@@ -262,8 +263,13 @@ export const cancelMyVisit = asyncHandler(async (req, res) => {
     throw notFound('Visit not found');
   }
 
-  if (['COMPLETED', 'CANCELLED', 'EXPIRED', 'REJECTED'].includes(visit.status)) {
-    throw badRequest(`Cannot cancel a visit in ${visit.status} status`);
+  if (['APPROVED', 'COMPLETED', 'CANCELLED', 'EXPIRED', 'REJECTED'].includes(visit.status)) {
+    throw badRequest(
+      visit.status === 'APPROVED'
+        ? 'Approved visits cannot be cancelled directly. Please contact admin for cancellation support.'
+        : `Cannot cancel a visit in ${visit.status} status`,
+      'CANNOT_CANCEL_VISIT'
+    );
   }
 
   visit.status = 'CANCELLED';
@@ -378,7 +384,13 @@ export const listAdminVisits = asyncHandler(async (req, res) => {
 
   const filter = {};
   if (req.query.status) filter.status = req.query.status;
-  if (req.query.date) filter.date = req.query.date;
+  const targetDate = normalizeDateQuery(req.query.date);
+  if (targetDate) {
+    if (!isValidDateString(targetDate)) {
+      throw badRequest('Invalid date filter; expected YYYY-MM-DD', 'INVALID_DATE');
+    }
+    filter.date = targetDate;
+  }
   if (req.query.propertyId) {
     filter.$or = [{ properties: req.query.propertyId }, { property: req.query.propertyId }];
   }
@@ -389,34 +401,36 @@ export const listAdminVisits = asyncHandler(async (req, res) => {
   }
 
   if (req.query.q && String(req.query.q).trim()) {
-    const q = String(req.query.q).trim();
-    const matchedProps = await Property.find({ name: { $regex: q, $options: 'i' } })
-      .select('_id')
-      .lean();
-    const matchedPropIds = matchedProps.map((p) => p._id);
-    const matchedPayments = await VisitPayment.find({
-      $or: [{ utr: { $regex: q, $options: 'i' } }, { code: { $regex: q, $options: 'i' } }]
-    })
-      .select('_id')
-      .lean();
-    const matchedPayIds = matchedPayments.map((p) => p._id);
+    const q = escapeRegex(req.query.q);
+    if (q) {
+      const matchedProps = await Property.find({ name: { $regex: q, $options: 'i' } })
+        .select('_id')
+        .lean();
+      const matchedPropIds = matchedProps.map((p) => p._id);
+      const matchedPayments = await VisitPayment.find({
+        $or: [{ utr: { $regex: q, $options: 'i' } }, { code: { $regex: q, $options: 'i' } }]
+      })
+        .select('_id')
+        .lean();
+      const matchedPayIds = matchedPayments.map((p) => p._id);
 
-    const searchClause = [
-      { code: { $regex: q, $options: 'i' } },
-      { 'customer.name': { $regex: q, $options: 'i' } },
-      { 'customer.mobile': { $regex: q, $options: 'i' } },
-      { 'customer.email': { $regex: q, $options: 'i' } },
-      ...(matchedPropIds.length
-        ? [{ property: { $in: matchedPropIds } }, { properties: { $in: matchedPropIds } }]
-        : []),
-      ...(matchedPayIds.length ? [{ visitPayment: { $in: matchedPayIds } }] : [])
-    ];
+      const searchClause = [
+        { code: { $regex: q, $options: 'i' } },
+        { 'customer.name': { $regex: q, $options: 'i' } },
+        { 'customer.mobile': { $regex: q, $options: 'i' } },
+        { 'customer.email': { $regex: q, $options: 'i' } },
+        ...(matchedPropIds.length
+          ? [{ property: { $in: matchedPropIds } }, { properties: { $in: matchedPropIds } }]
+          : []),
+        ...(matchedPayIds.length ? [{ visitPayment: { $in: matchedPayIds } }] : [])
+      ];
 
-    if (filter.$or) {
-      filter.$and = [{ $or: filter.$or }, { $or: searchClause }];
-      delete filter.$or;
-    } else {
-      filter.$or = searchClause;
+      if (filter.$or) {
+        filter.$and = [{ $or: filter.$or }, { $or: searchClause }];
+        delete filter.$or;
+      } else {
+        filter.$or = searchClause;
+      }
     }
   }
 
@@ -515,6 +529,7 @@ export const createAdminOfflineVisit = asyncHandler(async (req, res) => {
       slot,
       slotLabel,
       status,
+      isLocked: true,
       customer: {
         name: customer.name,
         email: customer.email || linkedUser?.email || '',
@@ -628,6 +643,7 @@ export const approveAdminVisit = asyncHandler(async (req, res) => {
 
   visit.status = 'APPROVED';
   visit.heldUntil = null;
+  visit.isLocked = true;
   visit.approvedBy = req.user._id;
   visit.approvedAt = new Date();
   await visit.save();
@@ -756,6 +772,7 @@ export const recordAdminCashVisit = asyncHandler(async (req, res) => {
       slot,
       slotLabel,
       status: 'APPROVED',
+      isLocked: true,
       customer,
       approvedBy: req.user._id,
       approvedAt: new Date()

@@ -80,15 +80,56 @@ export const calculateBookingQuote = async ({ propertyId, checkIn, checkOut }) =
   };
 };
 
-export const createRoomBooking = async ({ user, propertyId, checkIn, checkOut, req }) => {
+export const createRoomBooking = async ({
+  user,
+  propertyId,
+  checkIn,
+  checkOut,
+  customer,
+  req
+}) => {
   const quote = await calculateBookingQuote({ propertyId, checkIn, checkOut });
+
+  const [pendingCount, duplicatePending] = await Promise.all([
+    RoomBooking.countDocuments({ user: user._id, status: 'PENDING' }),
+    RoomBooking.exists({
+      user: user._id,
+      property: quote.property._id,
+      status: 'PENDING',
+      checkIn: { $lte: checkOut },
+      checkOut: { $gte: checkIn }
+    })
+  ]);
+
+  if (duplicatePending) {
+    throw conflict(
+      'You already have a pending booking for this property and overlapping dates. Complete or cancel it first.',
+      'DUPLICATE_PENDING_BOOKING'
+    );
+  }
+  if (pendingCount >= 5) {
+    throw badRequest(
+      'You have too many pending bookings awaiting payment. Please complete or cancel an existing pending booking first.',
+      'TOO_MANY_PENDING_BOOKINGS'
+    );
+  }
+
   const settings = await ApplicationSetting.findOne({ singletonKey: 'DEFAULT' }).lean();
   const expiryMinutes = settings?.pendingBookingExpiryMinutes || 30;
+
+  const customerInfo = {
+    name: customer?.name || user.name || 'Customer',
+    email: customer?.email || user.email || '',
+    mobile: customer?.mobile || user.mobile || '',
+    profession: customer?.profession || '',
+    peopleCount: Number(customer?.peopleCount || 1)
+  };
 
   const booking = await RoomBooking.create({
     code: generateCode('BKG'),
     user: user._id,
     property: quote.property._id,
+    customer: customerInfo,
     checkIn,
     checkOut,
     days: quote.days,
@@ -104,7 +145,7 @@ export const createRoomBooking = async ({ user, propertyId, checkIn, checkOut, r
     type: 'BOOKING_REQUESTED',
     socketEvent: 'booking:requested',
     title: 'New Room Booking Created',
-    message: `${user.name} initiated booking ${booking.code} for ${quote.property.name} (${checkIn} to ${checkOut}, ₹${booking.totalAmount}).`,
+    message: `${customerInfo.name} initiated booking ${booking.code} for ${quote.property.name} (${checkIn} to ${checkOut}, ₹${booking.totalAmount}).`,
     data: { refType: 'RoomBooking', refId: booking._id.toString(), url: '/admin/bookings' },
     requiresAction: false
   });

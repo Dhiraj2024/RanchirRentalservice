@@ -66,6 +66,7 @@ export const changePassword = asyncHandler(async (req, res) => {
   }
 
   user.passwordHash = await bcrypt.hash(newPassword, 12);
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
   await user.save();
 
   await recordAudit({

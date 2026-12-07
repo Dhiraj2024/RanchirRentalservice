@@ -6,6 +6,7 @@ import {
 } from '../models/index.js';
 import { badRequest, conflict, notFound } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { getIstDayRange, isValidDateString, normalizeDateQuery } from '../utils/dateHelpers.js';
 import { recordAudit } from '../services/audit.service.js';
 import { createAndEmitUserNotification } from '../services/notification.service.js';
 import { releaseUtr } from '../services/payment.service.js';
@@ -21,6 +22,16 @@ export const getPublicUpiDetails = asyncHandler(async (_req, res) => {
   });
 });
 
+const resolvePaymentDateFilter = (rawDate) => {
+  const targetDate = normalizeDateQuery(rawDate);
+  if (!targetDate) return null;
+  if (!isValidDateString(targetDate)) {
+    throw badRequest('Invalid date filter; expected YYYY-MM-DD', 'INVALID_DATE');
+  }
+  const dayRange = getIstDayRange(targetDate);
+  return { $or: [{ submittedAt: dayRange }, { createdAt: dayRange }] };
+};
+
 export const listAdminVisitPayments = asyncHandler(async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
@@ -30,6 +41,10 @@ export const listAdminVisitPayments = asyncHandler(async (req, res) => {
   if (req.query.status) filter.status = req.query.status;
   if (req.query.onlySubmitted === 'true') {
     filter.utr = { $ne: null };
+  }
+  const dateClause = resolvePaymentDateFilter(req.query.date);
+  if (dateClause) {
+    Object.assign(filter, dateClause);
   }
 
   const [items, total] = await Promise.all([
@@ -89,6 +104,7 @@ export const approveAdminVisitPayment = asyncHandler(async (req, res) => {
     if (consumed) {
       visit.status = 'APPROVED';
       visit.heldUntil = null;
+      visit.isLocked = true;
       visit.approvedBy = req.user._id;
       visit.approvedAt = new Date();
       await visit.save();
@@ -201,6 +217,10 @@ export const listAdminRoomPayments = asyncHandler(async (req, res) => {
 
   const filter = {};
   if (req.query.status) filter.status = req.query.status;
+  const dateClause = resolvePaymentDateFilter(req.query.date);
+  if (dateClause) {
+    Object.assign(filter, dateClause);
+  }
 
   const [items, total] = await Promise.all([
     RoomPayment.find(filter)

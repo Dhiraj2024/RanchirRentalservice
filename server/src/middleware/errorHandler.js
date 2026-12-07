@@ -43,15 +43,22 @@ export const errorHandler = (err, req, res, _next) => {
     statusCode = 400;
     code = 'UPLOAD_ERROR';
     message = err.message;
+  } else if (err.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+    statusCode = 400;
+    code = 'INVALID_JSON';
+    message = 'Malformed JSON request body';
   }
 
   if (!env.isProd && !env.isTest && statusCode >= 500) {
     console.error('[ErrorHandler]', err);
   }
 
+  const safeMessage =
+    env.isProd && !err.isOperational && statusCode >= 500 ? 'Internal server error' : message;
+
   res.status(statusCode).json({
     success: false,
-    message,
+    message: safeMessage,
     code,
     ...(errors ? { errors } : {}),
     ...(!env.isProd && statusCode >= 500 ? { stack: err.stack } : {})

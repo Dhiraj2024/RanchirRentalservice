@@ -7,7 +7,13 @@ import {
 } from '../models/index.js';
 import { badRequest, conflict, notFound } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { countInclusiveDays, datesOverlap, isValidDateString } from '../utils/dateHelpers.js';
+import {
+  countInclusiveDays,
+  datesOverlap,
+  getIstDayRange,
+  isValidDateString,
+  normalizeDateQuery
+} from '../utils/dateHelpers.js';
 import { generateCode } from '../utils/generateId.js';
 import { recordAudit } from '../services/audit.service.js';
 import {
@@ -49,6 +55,7 @@ export const createBooking = asyncHandler(async (req, res) => {
     propertyId: req.body.propertyId,
     checkIn: req.body.checkIn,
     checkOut: req.body.checkOut,
+    customer: req.body.customer,
     req
   });
 
@@ -128,22 +135,32 @@ export const getMyBookingById = asyncHandler(async (req, res) => {
 });
 
 export const requestCancelBooking = asyncHandler(async (req, res) => {
-  const booking = await RoomBooking.findOne({ _id: req.params.id, user: req.user._id });
+  const booking = await RoomBooking.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      user: req.user._id,
+      status: { $in: ['PENDING', 'BOOKED'] }
+    },
+    {
+      $set: {
+        status: 'CANCEL_REQUESTED',
+        cancellation: {
+          requestedAt: new Date(),
+          reason: req.body.reason,
+          decision: 'NONE'
+        }
+      }
+    },
+    { new: true }
+  );
+
   if (!booking) {
-    throw notFound('Booking not found');
+    const existing = await RoomBooking.findOne({ _id: req.params.id, user: req.user._id }).lean();
+    if (!existing) {
+      throw notFound('Booking not found');
+    }
+    throw badRequest(`Cannot request cancellation for a booking in ${existing.status} status`);
   }
-
-  if (['CANCELLED', 'REJECTED', 'EXPIRED', 'CANCEL_REQUESTED'].includes(booking.status)) {
-    throw badRequest(`Cannot request cancellation for a booking in ${booking.status} status`);
-  }
-
-  booking.status = 'CANCEL_REQUESTED';
-  booking.cancellation = {
-    requestedAt: new Date(),
-    reason: req.body.reason,
-    decision: 'NONE'
-  };
-  await booking.save();
 
   await createAndEmitAdminNotification({
     type: 'CANCELLATION_REQUESTED',
@@ -183,6 +200,13 @@ export const requestBookingRefund = asyncHandler(async (req, res) => {
     throw badRequest('No payment record found for this booking');
   }
 
+  if (!['SUCCESS', 'REFUND_REQUIRED'].includes(booking.roomPayment.status)) {
+    throw badRequest(
+      'Refunds can only be requested for verified (SUCCESS) or conflict-flagged payments',
+      'PAYMENT_NOT_VERIFIED'
+    );
+  }
+
   const existingRefund = await Refund.findOne({ bookingId: booking._id });
   if (existingRefund) {
     return res.json({
@@ -192,17 +216,30 @@ export const requestBookingRefund = asyncHandler(async (req, res) => {
     });
   }
 
-  const refund = await Refund.create({
-    code: generateCode('RFD'),
-    type: 'ROOM',
-    paymentId: booking.roomPayment._id,
-    bookingId: booking._id,
-    user: req.user._id,
-    amount: booking.roomPayment.totalAmount,
-    reason: 'CUSTOMER_REQUEST',
-    status: 'REQUIRED',
-    notes: req.body.notes
-  });
+  let refund;
+  try {
+    refund = await Refund.create({
+      code: generateCode('RFD'),
+      type: 'ROOM',
+      paymentId: booking.roomPayment._id,
+      bookingId: booking._id,
+      user: req.user._id,
+      amount: booking.roomPayment.totalAmount,
+      reason: 'CUSTOMER_REQUEST',
+      status: 'REQUIRED',
+      notes: req.body.notes
+    });
+  } catch (err) {
+    if (err?.code === 11000) {
+      const dup = await Refund.findOne({ bookingId: booking._id });
+      return res.json({
+        success: true,
+        message: 'A refund record already exists for this booking',
+        data: dup
+      });
+    }
+    throw err;
+  }
 
   await createAndEmitAdminNotification({
     type: 'REFUND_REQUESTED',
@@ -276,12 +313,28 @@ export const listAdminBookings = asyncHandler(async (req, res) => {
   const skip = (page - 1) * limit;
 
   const filter = {};
+  const andClauses = [];
   if (req.query.status) filter.status = req.query.status;
   if (req.query.propertyId) filter.property = req.query.propertyId;
   if (req.query.source === 'ONLINE') {
-    filter.$or = [{ bookingSource: 'ONLINE' }, { bookingSource: { $exists: false } }];
+    andClauses.push({ $or: [{ bookingSource: 'ONLINE' }, { bookingSource: { $exists: false } }] });
   } else if (req.query.source === 'OFFLINE') {
     filter.bookingSource = 'OFFLINE';
+  }
+
+  const targetDate = normalizeDateQuery(req.query.date);
+  if (targetDate) {
+    if (!isValidDateString(targetDate)) {
+      throw badRequest('Invalid date filter; expected YYYY-MM-DD', 'INVALID_DATE');
+    }
+    const dayRange = getIstDayRange(targetDate);
+    andClauses.push({ $or: [{ createdAt: dayRange }, { checkIn: targetDate }] });
+  }
+
+  if (andClauses.length === 1) {
+    Object.assign(filter, andClauses[0]);
+  } else if (andClauses.length > 1) {
+    filter.$and = andClauses;
   }
 
   const [items, total] = await Promise.all([

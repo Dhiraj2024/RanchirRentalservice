@@ -2,30 +2,47 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 import { api } from '../../../services/api.js';
+import { AdminDateFilter } from '../../../components/common/AdminDateFilter.jsx';
 import { Loader } from '../../../components/common/Loader.jsx';
 
 export default function AdminPaymentsPage() {
   const qc = useQueryClient();
   const [tab, setTab] = useState('visit'); // 'visit' | 'room' | 'refunds'
+  const [dateFilter, setDateFilter] = useState('');
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
 
   const { data: visitPaymentsData, isLoading: loadingVisits } = useQuery({
-    queryKey: ['admin', 'payments', 'visit'],
+    queryKey: ['admin', 'payments', 'visit', dateFilter],
     enabled: tab === 'visit',
-    queryFn: async () => (await api.get('/admin/payments/visit')).data
+    queryFn: async () =>
+      (
+        await api.get('/admin/payments/visit', {
+          params: { date: dateFilter || undefined }
+        })
+      ).data
   });
 
   const { data: roomPaymentsData, isLoading: loadingRooms } = useQuery({
-    queryKey: ['admin', 'payments', 'room'],
+    queryKey: ['admin', 'payments', 'room', dateFilter],
     enabled: tab === 'room',
-    queryFn: async () => (await api.get('/admin/payments/room')).data
+    queryFn: async () =>
+      (
+        await api.get('/admin/payments/room', {
+          params: { date: dateFilter || undefined }
+        })
+      ).data
   });
 
   const { data: refundsData, isLoading: loadingRefunds } = useQuery({
-    queryKey: ['admin', 'refunds'],
+    queryKey: ['admin', 'refunds', dateFilter],
     enabled: tab === 'refunds',
-    queryFn: async () => (await api.get('/admin/refunds')).data
+    queryFn: async () =>
+      (
+        await api.get('/admin/refunds', {
+          params: { date: dateFilter || undefined }
+        })
+      ).data
   });
 
   const approveVisitPay = useMutation({
@@ -92,11 +109,14 @@ export default function AdminPaymentsPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Payment Verification &amp; Refunds</h1>
-        <p className="text-sm text-slate-500">
-          Manually verify 12-digit UTRs. Overlapping room requests trigger REFUND REQUIRED.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Payment Verification &amp; Refunds</h1>
+          <p className="text-sm text-slate-500">
+            Manually verify 12-digit UTRs. Overlapping room requests trigger REFUND REQUIRED.
+          </p>
+        </div>
+        <AdminDateFilter value={dateFilter} onChange={setDateFilter} />
       </div>
 
       <div className="flex flex-wrap gap-2">

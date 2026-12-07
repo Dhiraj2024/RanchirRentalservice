@@ -9,6 +9,7 @@
     "start": "node src/server.js",
     "seed:master": "node src/scripts/seedMasterData.js",
     "seed:admin": "node src/scripts/seedAdmin.js",
+    "db:indexes": "node src/scripts/syncIndexes.js",
     "test": "vitest run"
   },
   "dependencies": {

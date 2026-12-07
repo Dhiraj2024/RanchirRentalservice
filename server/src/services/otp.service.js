@@ -9,11 +9,15 @@ const RESEND_COOLDOWN_MS = 60 * 1000;      // 60 seconds
 const RESET_TOKEN_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_ATTEMPTS = 5;
 
-const hashSecretValue = (value) =>
-  crypto
-    .createHmac('sha256', env.jwtSecret || 'ranchi-rental-otp-key')
+const hashSecretValue = (value) => {
+  if (!env.jwtSecret) {
+    throw new Error('JWT_SECRET must be configured for OTP hashing');
+  }
+  return crypto
+    .createHmac('sha256', env.jwtSecret)
     .update(String(value))
     .digest('hex');
+};
 
 const generateSixDigitOtp = () => String(crypto.randomInt(100000, 1000000));
 

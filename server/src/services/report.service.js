@@ -354,7 +354,10 @@ const fetchCompleteBackup = async (dateFilter, rangeLabel) => {
     auditLogs,
     settings
   ] = await Promise.all([
-    User.find(dateFilter).select('-passwordHash').sort({ createdAt: -1 }).lean(),
+    User.find(dateFilter)
+      .select('-passwordHash -failedLoginCount -lockUntil -tokenVersion')
+      .sort({ createdAt: -1 })
+      .lean(),
     Locality.find().sort({ sortOrder: 1, name: 1 }).lean(),
     PropertyType.find().sort({ sortOrder: 1, name: 1 }).lean(),
     SuitableFor.find().sort({ sortOrder: 1, name: 1 }).lean(),
@@ -452,8 +455,11 @@ const fetchCompleteBackup = async (dateFilter, rangeLabel) => {
   };
 };
 
+const neutralizeFormula = (str) => (/^[=+\-@\t\r]/.test(str) ? `'${str}` : str);
+
 const escapeCsvValue = (val) => {
-  const str = val === null || val === undefined ? '' : String(val);
+  const raw = val === null || val === undefined ? '' : String(val);
+  const str = neutralizeFormula(raw);
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -508,7 +514,12 @@ const addWorksheetFromRows = (workbook, sheetName, rows) => {
   headerRow.height = 24;
 
   rows.forEach((r) => {
-    const added = sheet.addRow(r);
+    const safeRow = {};
+    for (const key of headers) {
+      const val = r[key];
+      safeRow[key] = typeof val === 'string' ? neutralizeFormula(val) : val;
+    }
+    const added = sheet.addRow(safeRow);
     added.alignment = { vertical: 'top', wrapText: true };
   });
 

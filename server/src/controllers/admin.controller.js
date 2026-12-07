@@ -14,6 +14,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { getTodayIST } from '../utils/dateHelpers.js';
 import { issueOtp, verifyOtpCode } from '../services/otp.service.js';
 import { recordAudit } from '../services/audit.service.js';
+import { escapeRegex } from '../middleware/sanitizeRequest.js';
 
 export const requestEmailChange = asyncHandler(async (req, res) => {
   const { currentPassword, newEmail } = req.body;
@@ -138,12 +139,14 @@ export const listCustomers = asyncHandler(async (req, res) => {
 
   const filter = { role: 'user', status: { $ne: 'deleted' } };
   if (req.query.q && String(req.query.q).trim()) {
-    const q = String(req.query.q).trim();
-    filter.$or = [
-      { name: { $regex: q, $options: 'i' } },
-      { email: { $regex: q, $options: 'i' } },
-      { mobile: { $regex: q, $options: 'i' } }
-    ];
+    const q = escapeRegex(req.query.q);
+    if (q) {
+      filter.$or = [
+        { name: { $regex: q, $options: 'i' } },
+        { email: { $regex: q, $options: 'i' } },
+        { mobile: { $regex: q, $options: 'i' } }
+      ];
+    }
   }
 
   const [customers, total] = await Promise.all([
@@ -203,7 +206,7 @@ export const getCustomerHistory = asyncHandler(async (req, res) => {
 export const blockCustomer = asyncHandler(async (req, res) => {
   const customer = await User.findOneAndUpdate(
     { _id: req.params.id, role: 'user' },
-    { $set: { status: 'blocked' } },
+    { $set: { status: 'blocked' }, $inc: { tokenVersion: 1 } },
     { new: true }
   );
   if (!customer) throw notFound('Customer not found');
@@ -246,6 +249,7 @@ export const deleteCustomer = asyncHandler(async (req, res) => {
 
   // Preserve financial/booking history while disabling customer access
   customer.status = 'deleted';
+  customer.tokenVersion = (customer.tokenVersion || 0) + 1;
   await customer.save();
 
   await recordAudit({
@@ -266,8 +270,12 @@ export const listAuditLogs = asyncHandler(async (req, res) => {
   const skip = (page - 1) * limit;
 
   const filter = {};
-  if (req.query.entityType) filter.entityType = req.query.entityType;
-  if (req.query.action) filter.action = req.query.action;
+  if (typeof req.query.entityType === 'string' && req.query.entityType.trim()) {
+    filter.entityType = req.query.entityType.trim();
+  }
+  if (typeof req.query.action === 'string' && req.query.action.trim()) {
+    filter.action = req.query.action.trim();
+  }
 
   const [items, total] = await Promise.all([
     AuditLog.find(filter).populate('actor', 'name email role').sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),

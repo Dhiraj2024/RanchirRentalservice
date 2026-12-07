@@ -20,23 +20,26 @@ import { objectIdSchema } from '../validations/common.schema.js';
 import { submitUtrSchema } from '../validations/payment.schema.js';
 import {
   addPropertiesToVisitSchema,
+  cancelVisitSchema,
+  cartPricingQuerySchema,
   checkCartAvailabilitySchema,
   holdCartVisitSchema,
-  holdVisitSchema
+  holdVisitSchema,
+  visitSlotsQuerySchema
 } from '../validations/visit.schema.js';
 
 const router = Router();
 const idParam = z.object({ id: objectIdSchema });
 
 router.get('/visit-packages', listPublicVisitPackages);
-router.get('/visits/cart-pricing', getCartPricingQuote);
+router.get('/visits/cart-pricing', validate({ query: cartPricingQuerySchema }), getCartPricingQuote);
 router.post(
   '/visits/check-availability',
   validate({ body: checkCartAvailabilitySchema }),
   checkCartAvailability
 );
 
-router.get('/visits/slots', authenticate, getSlotAvailability);
+router.get('/visits/slots', authenticate, validate({ query: visitSlotsQuerySchema }), getSlotAvailability);
 router.get('/visits/my-packages', authenticate, getMyActiveVisitPackages);
 router.post('/visits/hold', authenticate, validate({ body: holdVisitSchema }), holdVisit);
 router.post('/visits/cart/hold', authenticate, validate({ body: holdCartVisitSchema }), holdVisitCart);
@@ -54,6 +57,11 @@ router.post(
 );
 router.get('/visits/my', authenticate, getMyVisits);
 router.get('/visits/:id', authenticate, validate({ params: idParam }), getMyVisitById);
-router.post('/visits/:id/cancel', authenticate, validate({ params: idParam }), cancelMyVisit);
+router.post(
+  '/visits/:id/cancel',
+  authenticate,
+  validate({ params: idParam, body: cancelVisitSchema }),
+  cancelMyVisit
+);
 
 export default router;

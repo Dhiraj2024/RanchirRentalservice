@@ -36,3 +36,30 @@ export const dateStringSchema = z
   .string()
   .trim()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format');
+
+export const customerDetailsSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Username / Full Name must be at least 2 characters')
+    .max(100, 'Name cannot exceed 100 characters'),
+  email: emailSchema,
+  mobile: mobileSchema,
+  profession: z
+    .string()
+    .trim()
+    .min(2, 'Profession is required (at least 2 characters)')
+    .max(60, 'Profession cannot exceed 60 characters'),
+  peopleCount: z.coerce
+    .number({ invalid_type_error: 'People count must be a number' })
+    .int('People count must be a whole number')
+    .min(1, 'At least 1 person required')
+    .max(20, 'Maximum 20 people allowed')
+});
+
+export const paginationQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(1000).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  status: z.string().trim().max(40).optional(),
+  q: z.string().trim().max(100).optional()
+});

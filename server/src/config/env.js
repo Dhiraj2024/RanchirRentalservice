@@ -22,12 +22,13 @@ export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   isProd: process.env.NODE_ENV === 'production',
   isTest: process.env.NODE_ENV === 'test',
+  trustProxy: process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) || 1 : 1,
 
   mongoUri: process.env.MONGO_URI || 'mongodb://localhost:27017/room',
   dbName: process.env.DB_NAME || 'ranchi_rental_service',
 
   jwtSecret: process.env.JWT_SECRET || '',
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '60d',
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
 
   adminUpiId: process.env.ADMIN_UPI_ID || '',
   adminUpiName: process.env.ADMIN_UPI_NAME || 'Ranchi Rental Service',
@@ -52,13 +53,27 @@ export const env = {
 
 export const validateRequiredEnv = () => {
   const missing = [];
-  if (!env.mongoUri) missing.push('MONGO_URI');
-  if (!env.jwtSecret || env.jwtSecret === 'replace_with_secure_random_secret') {
+  if (!process.env.MONGO_URI && env.isProd) missing.push('MONGO_URI');
+  if (
+    !env.jwtSecret ||
+    env.jwtSecret === 'replace_with_secure_random_secret' ||
+    (env.isProd && env.jwtSecret.length < 32)
+  ) {
     if (env.isProd) {
-      missing.push('JWT_SECRET');
+      missing.push('JWT_SECRET (>= 32 chars)');
+    } else if (!env.isTest) {
+      console.warn('[Security Warning] JWT_SECRET is missing or using an insecure default.');
     }
   }
+
+  if (env.isProd) {
+    if (!process.env.CLIENT_URL) missing.push('CLIENT_URL');
+    if (!env.adminUpiId) missing.push('ADMIN_UPI_ID');
+    if (!env.brevoApiKey) missing.push('BREVO_API_KEY');
+    if (!process.env.EMAIL_FROM) missing.push('EMAIL_FROM');
+  }
+
   if (missing.length > 0) {
-    throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
+    throw new Error(`Missing or invalid required environment variables: ${missing.join(', ')}`);
   }
 };

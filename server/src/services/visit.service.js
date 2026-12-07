@@ -152,6 +152,7 @@ export const holdVisitSlot = async ({
       slotLabel,
       status: usingExistingCredit ? 'PENDING' : 'HELD',
       heldUntil: usingExistingCredit ? null : heldUntil,
+      isLocked: usingExistingCredit,
       customer,
       isRepeatVisit,
       repeatVisitFee
@@ -255,6 +256,7 @@ export const submitVisitUtr = async ({ user, visitId, utr, req }) => {
 
   visit.status = 'PENDING';
   visit.heldUntil = null;
+  visit.isLocked = true;
   await visit.save();
 
   await createAndEmitAdminNotification({
@@ -471,6 +473,18 @@ export const holdCartVisit = async ({ user, propertyIds, date, slot, customer, r
 
   const propNameMap = new Map(props.map((p) => [p._id.toString(), p.name]));
 
+  const activeHeldCount = await Visit.countDocuments({
+    user: user._id,
+    status: 'HELD',
+    heldUntil: { $gte: new Date() }
+  });
+  if (activeHeldCount >= 3) {
+    throw badRequest(
+      'You already have 3 active visit slot holds awaiting payment. Complete or cancel an existing hold first.',
+      'TOO_MANY_ACTIVE_HOLDS'
+    );
+  }
+
   // Expire any stale holds for these properties on this date/slot
   await Visit.updateMany(
     {
@@ -571,23 +585,29 @@ export const holdCartVisit = async ({ user, propertyIds, date, slot, customer, r
     throw err;
   }
 
-  const visitPayment = await VisitPayment.create({
-    code: generateCode('VPAY'),
-    user: user._id,
-    package: pricing.package?._id || null,
-    packageName: pricing.packageName,
-    visitCount: 1,
-    visitsUsed: 0,
-    totalAmount: pricing.totalAmount,
-    discount: pricing.discount,
-    repeatVisitFee: pricing.repeatVisitFee,
-    finalAmount: pricing.finalAmount,
-    method: 'ONLINE_UPI',
-    status: 'PENDING'
-  });
+  let visitPayment;
+  try {
+    visitPayment = await VisitPayment.create({
+      code: generateCode('VPAY'),
+      user: user._id,
+      package: pricing.package?._id || null,
+      packageName: pricing.packageName,
+      visitCount: 1,
+      visitsUsed: 0,
+      totalAmount: pricing.totalAmount,
+      discount: pricing.discount,
+      repeatVisitFee: pricing.repeatVisitFee,
+      finalAmount: pricing.finalAmount,
+      method: 'ONLINE_UPI',
+      status: 'PENDING'
+    });
 
-  visit.visitPayment = visitPayment._id;
-  await visit.save();
+    visit.visitPayment = visitPayment._id;
+    await visit.save();
+  } catch (err) {
+    await Visit.findByIdAndDelete(visit._id).catch(() => {});
+    throw err;
+  }
 
   const populatedVisit = await Visit.findById(visit._id)
     .populate({
@@ -625,8 +645,21 @@ export const addPropertiesToExistingVisit = async ({ user, visitId, propertyIds,
     throw notFound('Visit not found');
   }
 
-  if (!['HELD', 'PENDING', 'APPROVED'].includes(visit.status)) {
-    throw badRequest(`Cannot add properties to a visit in ${visit.status} status`);
+  const linkedPayment = visit.visitPayment
+    ? await VisitPayment.findById(visit.visitPayment).lean()
+    : null;
+
+  if (
+    visit.isLocked ||
+    visit.visitSource === 'OFFLINE' ||
+    visit.status !== 'HELD' ||
+    linkedPayment?.status === 'SUCCESS' ||
+    Boolean(linkedPayment?.utr)
+  ) {
+    throw conflict(
+      'This visit is locked after payment and scheduling. Please start a new Visit Cart checkout to visit additional properties.',
+      'VISIT_LOCKED'
+    );
   }
 
   const existingIds = new Set(

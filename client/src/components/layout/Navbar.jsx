@@ -41,6 +41,7 @@ export function Navbar() {
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2 font-bold text-slate-900">
+{/* ----------------LOGO -----------------------------------------------*/}
             <span className="w-9 h-9 rounded-lg bg-brand-600 text-white flex items-center justify-center">
               <Building2 className="w-5 h-5" />
             </span>

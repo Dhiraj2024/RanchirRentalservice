@@ -127,7 +127,7 @@ export default function MyBookingsPage() {
                 <img
                   src={b.property?.images?.[0]?.url || 'https://placehold.co/160x110?text=Room'}
                   alt=""
-                  className="w-full sm:w-40 h-28 rounded-xl object-cover bg-slate-100 shrink-0"
+                  className="w-full sm:w-40 h-28 rounded-xl object-contain bg-slate-100 shrink-0"
                 />
                 <div className="flex-1 space-y-2">
                   <div className="flex flex-wrap items-start justify-between gap-2">

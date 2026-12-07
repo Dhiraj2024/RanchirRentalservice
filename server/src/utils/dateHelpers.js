@@ -37,3 +37,21 @@ export const countInclusiveDays = (checkIn, checkOut) => {
 export const datesOverlap = (fromA, toA, fromB, toB) => fromA <= toB && toA >= fromB;
 
 export const addMinutes = (date, minutes) => new Date(date.getTime() + minutes * 60 * 1000);
+
+export const normalizeDateQuery = (raw) => {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.toLowerCase() === 'today') return getTodayIST();
+  return trimmed;
+};
+
+export const getIstDayRange = (dateStr) => {
+  if (!isValidDateString(dateStr)) {
+    throw new Error('Invalid date format; expected YYYY-MM-DD');
+  }
+  return {
+    $gte: new Date(`${dateStr}T00:00:00.000+05:30`),
+    $lte: new Date(`${dateStr}T23:59:59.999+05:30`)
+  };
+};

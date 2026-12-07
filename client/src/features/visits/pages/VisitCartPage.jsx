@@ -15,6 +15,10 @@ import { useAuth } from '../../../context/AuthContext.jsx';
 import { useVisitCart } from '../../../context/VisitCartContext.jsx';
 import { usePublicSettings } from '../../../queries/useMasterData.js';
 import { sanitizePolicyHtml } from '../../../utils/sanitizeHtml.js';
+import {
+  customerDetailsSchema,
+  extractFieldErrors
+} from '../../../validations/bookingVisit.schema.js';
 import { UpiPaymentCard } from '../../payments/components/UpiPaymentCard.jsx';
 
 const getTodayStr = () => new Date().toISOString().slice(0, 10);
@@ -31,10 +35,11 @@ export default function VisitCartPage() {
     name: user?.name || '',
     email: user?.email || '',
     mobile: user?.mobile || '',
-    profession: 'Student',
+    profession: '',
     peopleCount: 1,
     finalBookingAround: ''
   });
+  const [fieldErrors, setFieldErrors] = useState({});
   const [heldResult, setHeldResult] = useState(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [error, setError] = useState('');
@@ -97,6 +102,7 @@ export default function VisitCartPage() {
 
   const handleProceedOrHold = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
 
     if (!isAuthenticated) {
@@ -114,6 +120,14 @@ export default function VisitCartPage() {
       return;
     }
 
+    const parsedCustomer = customerDetailsSchema.safeParse(customer);
+    if (!parsedCustomer.success) {
+      setFieldErrors(extractFieldErrors(parsedCustomer.error));
+      setError('Please fill in all required customer details correctly before proceeding to payment.');
+      return;
+    }
+    setFieldErrors({});
+
     setSubmitting(true);
     try {
       const res = await api.post('/visits/cart/hold', {
@@ -121,8 +135,8 @@ export default function VisitCartPage() {
         date,
         slot: selectedSlot,
         customer: {
-          ...customer,
-          peopleCount: Number(customer.peopleCount)
+          ...parsedCustomer.data,
+          finalBookingAround: customer.finalBookingAround || ''
         }
       });
       setHeldResult(res.data.data);
@@ -250,7 +264,7 @@ export default function VisitCartPage() {
                   <img
                     src={p.images?.[0]?.url || 'https://placehold.co/120x90?text=Room'}
                     alt={p.name}
-                    className="w-24 h-20 rounded-xl object-cover bg-slate-100 shrink-0"
+                    className="w-24 h-20 rounded-xl object-contain bg-slate-100 shrink-0"
                   />
                   <div className="flex-1 min-w-0">
                     <Link
@@ -396,45 +410,114 @@ export default function VisitCartPage() {
               {isAuthenticated ? (
                 <div className="space-y-3 pt-1">
                   <h3 className="text-xs font-bold uppercase text-slate-500">Customer Details</h3>
-                  <input
-                    required
-                    placeholder="Full Name *"
-                    value={customer.name}
-                    onChange={(e) => setCustomer((c) => ({ ...c, name: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                  />
-                  <input
-                    required
-                    placeholder="Mobile Number *"
-                    value={customer.mobile}
-                    onChange={(e) => setCustomer((c) => ({ ...c, mobile: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                  />
-                  <input
-                    type="email"
-                    placeholder="Email"
-                    value={customer.email}
-                    onChange={(e) => setCustomer((c) => ({ ...c, email: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                  />
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Username / Full Name *
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Full Name *"
+                      value={customer.name}
+                      onChange={(e) => {
+                        setCustomer((c) => ({ ...c, name: e.target.value }));
+                        setFieldErrors((f) => ({ ...f, name: undefined }));
+                      }}
+                      className={`w-full px-3 py-2 rounded-lg border text-sm ${
+                        fieldErrors.name ? 'border-red-400' : 'border-slate-300'
+                      }`}
+                    />
+                    {fieldErrors.name && (
+                      <p className="text-xs text-red-600 mt-1">{fieldErrors.name}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Mobile Number (10 digits) *
+                    </label>
+                    <input
+                      type="tel"
+                      placeholder="10-digit Indian mobile number *"
+                      value={customer.mobile}
+                      onChange={(e) => {
+                        setCustomer((c) => ({ ...c, mobile: e.target.value }));
+                        setFieldErrors((f) => ({ ...f, mobile: undefined }));
+                      }}
+                      className={`w-full px-3 py-2 rounded-lg border text-sm ${
+                        fieldErrors.mobile ? 'border-red-400' : 'border-slate-300'
+                      }`}
+                    />
+                    {fieldErrors.mobile && (
+                      <p className="text-xs text-red-600 mt-1">{fieldErrors.mobile}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Email Address *
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="Email *"
+                      value={customer.email}
+                      onChange={(e) => {
+                        setCustomer((c) => ({ ...c, email: e.target.value }));
+                        setFieldErrors((f) => ({ ...f, email: undefined }));
+                      }}
+                      className={`w-full px-3 py-2 rounded-lg border text-sm ${
+                        fieldErrors.email ? 'border-red-400' : 'border-slate-300'
+                      }`}
+                    />
+                    {fieldErrors.email && (
+                      <p className="text-xs text-red-600 mt-1">{fieldErrors.email}</p>
+                    )}
+                  </div>
+
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      required
-                      placeholder="Profession *"
-                      value={customer.profession}
-                      onChange={(e) => setCustomer((c) => ({ ...c, profession: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                    />
-                    <input
-                      type="number"
-                      min="1"
-                      max="20"
-                      required
-                      placeholder="People *"
-                      value={customer.peopleCount}
-                      onChange={(e) => setCustomer((c) => ({ ...c, peopleCount: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                    />
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Profession *
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Student, Job *"
+                        value={customer.profession}
+                        onChange={(e) => {
+                          setCustomer((c) => ({ ...c, profession: e.target.value }));
+                          setFieldErrors((f) => ({ ...f, profession: undefined }));
+                        }}
+                        className={`w-full px-3 py-2 rounded-lg border text-sm ${
+                          fieldErrors.profession ? 'border-red-400' : 'border-slate-300'
+                        }`}
+                      />
+                      {fieldErrors.profession && (
+                        <p className="text-xs text-red-600 mt-1">{fieldErrors.profession}</p>
+                      )}
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        People Count *
+                      </label>
+                      <select
+                        value={customer.peopleCount}
+                        onChange={(e) => {
+                          setCustomer((c) => ({ ...c, peopleCount: Number(e.target.value) }));
+                          setFieldErrors((f) => ({ ...f, peopleCount: undefined }));
+                        }}
+                        className={`w-full px-3 py-2 rounded-lg border text-sm bg-white ${
+                          fieldErrors.peopleCount ? 'border-red-400' : 'border-slate-300'
+                        }`}
+                      >
+                        {Array.from({ length: 20 }, (_, i) => i + 1).map((n) => (
+                          <option key={n} value={n}>
+                            {n} {n === 1 ? 'Person' : 'People'}
+                          </option>
+                        ))}
+                      </select>
+                      {fieldErrors.peopleCount && (
+                        <p className="text-xs text-red-600 mt-1">{fieldErrors.peopleCount}</p>
+                      )}
+                    </div>
                   </div>
                   <button
                     type="submit"

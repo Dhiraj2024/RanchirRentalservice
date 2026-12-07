@@ -81,5 +81,12 @@ const refundSchema = new mongoose.Schema(
 
 refundSchema.index({ status: 1, createdAt: -1 });
 refundSchema.index({ user: 1, createdAt: -1 });
+refundSchema.index(
+  { bookingId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { bookingId: { $type: 'objectId' } }
+  }
+);
 
 export const Refund = mongoose.model('Refund', refundSchema);

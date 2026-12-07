@@ -1,23 +1,33 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Calendar, Check, Clock, MapPin, Shield, ShoppingBag, Star, Users } from 'lucide-react';
+import {
+  Calendar,
+  Check,
+  Clock,
+  MapPin,
+  Phone,
+  Shield,
+  ShoppingBag,
+  Star,
+  Users
+} from 'lucide-react';
 import { api } from '../../../services/api.js';
 import { useVisitCart } from '../../../context/VisitCartContext.jsx';
+import { usePublicSettings } from '../../../queries/useMasterData.js';
 import { usePropertyAvailability, usePublicProperty } from '../../../queries/useProperties.js';
 import { Loader } from '../../../components/common/Loader.jsx';
+import { PropertyReviewsSection } from '../../reviews/components/PropertyReviewsSection.jsx';
 
 export default function PropertyDetailsPage() {
   const { id } = useParams();
   const { data: property, isLoading } = usePublicProperty(id);
   const { data: availability } = usePropertyAvailability(id);
-  const { data: reviews = [] } = useQuery({
-    queryKey: ['properties', 'reviews', id],
-    enabled: Boolean(id),
-    queryFn: async () => (await api.get(`/properties/${id}/reviews`)).data.data
-  });
+  const { data: settings } = usePublicSettings();
   const [activeImage, setActiveImage] = useState(0);
   const { hasInCart, addToCart, removeFromCart, count } = useVisitCart();
+
+  const adminPhone = settings?.contact?.phone || '';
 
   if (isLoading) return <Loader label="Loading property details..." />;
   if (!property) {
@@ -37,15 +47,15 @@ export default function PropertyDetailsPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-4">
-          <div className="aspect-[16/10] rounded-2xl overflow-hidden bg-slate-100 border border-slate-200">
+          <div className="min-h-[16rem] rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center">
             {images[activeImage]?.url ? (
               <img
                 src={images[activeImage].url}
                 alt={property.name}
-                className="w-full h-full object-cover"
+                className="w-full h-auto max-h-[34rem] object-contain"
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-slate-400">
+              <div className="w-full h-64 flex items-center justify-center text-slate-400">
                 No image uploaded
               </div>
             )}
@@ -58,11 +68,11 @@ export default function PropertyDetailsPage() {
                   key={`${img.url}-${idx}`}
                   type="button"
                   onClick={() => setActiveImage(idx)}
-                  className={`w-20 h-14 rounded-lg overflow-hidden border-2 shrink-0 ${
+                  className={`h-16 min-w-[3.5rem] max-w-[7rem] rounded-lg overflow-hidden border-2 shrink-0 bg-slate-100 flex items-center justify-center ${
                     activeImage === idx ? 'border-brand-600' : 'border-transparent'
                   }`}
                 >
-                  <img src={img.url} alt="" className="w-full h-full object-cover" />
+                  <img src={img.url} alt="" className="h-full w-auto max-w-full object-contain" />
                 </button>
               ))}
             </div>
@@ -81,7 +91,16 @@ export default function PropertyDetailsPage() {
               </div>
               <div className="flex items-center gap-1.5 bg-amber-50 text-amber-700 px-3 py-1.5 rounded-xl font-semibold text-sm">
                 <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                <span>{Number(property.rating || 4.5).toFixed(1)}</span>
+                {property.reviewCount > 0 ? (
+                  <>
+                    <span>{Number(property.rating).toFixed(1)}</span>
+                    <span className="text-xs font-normal text-amber-700/80">
+                      ({property.reviewCount} {property.reviewCount === 1 ? 'review' : 'reviews'})
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-xs">No ratings yet</span>
+                )}
               </div>
             </div>
 
@@ -113,27 +132,6 @@ export default function PropertyDetailsPage() {
                 ))}
               </div>
             </div>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
-            <h2 className="text-base font-bold text-slate-900">Verified Tenant Reviews</h2>
-            {reviews.length === 0 ? (
-              <p className="text-sm text-slate-500">No approved reviews for this property yet.</p>
-            ) : (
-              <div className="space-y-3">
-                {reviews.map((r) => (
-                  <div key={r._id} className="border-t border-slate-100 pt-3">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="font-semibold text-slate-900">{r.user?.name}</span>
-                      <span className="inline-flex items-center gap-1 text-amber-600 text-xs font-semibold">
-                        <Star className="w-3.5 h-3.5 fill-amber-400" /> {r.rating}
-                      </span>
-                    </div>
-                    <p className="text-sm text-slate-700 mt-1">{r.comment}</p>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </div>
 
@@ -225,6 +223,15 @@ export default function PropertyDetailsPage() {
               >
                 Book Room Now
               </Link>
+              {adminPhone && (
+                <a
+                  href={`tel:${adminPhone}`}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl border border-slate-300 text-slate-800 hover:bg-slate-50 font-semibold text-sm transition"
+                >
+                  <Phone className="w-4 h-4 text-brand-600" />
+                  Call Admin ({adminPhone})
+                </a>
+              )}
             </div>
 
             <div className="flex items-center gap-2 text-xs text-slate-500 pt-2 border-t border-slate-100">
@@ -234,6 +241,8 @@ export default function PropertyDetailsPage() {
           </div>
         </aside>
       </div>
+
+      <PropertyReviewsSection propertyId={property._id} propertyName={property.name} />
     </div>
   );
 }

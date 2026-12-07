@@ -67,6 +67,10 @@ const visitSchema = new mongoose.Schema(
       default: 0,
       min: 0
     },
+    isLocked: {
+      type: Boolean,
+      default: false
+    },
     visitPayment: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'VisitPayment',

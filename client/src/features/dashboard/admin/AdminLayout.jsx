@@ -30,7 +30,7 @@ const ADMIN_LINKS = [
   { to: '/admin/visit-packages', label: 'Visit Pricing', icon: Package },
   { to: '/admin/customers', label: 'Customers', icon: Users },
   { to: '/admin/broker-contacts', label: 'Owner Contacts', icon: PhoneCall },
-  { to: '/admin/reviews', label: 'Reviews', icon: MessageSquare },
+  { to: '/admin/reviews', label: 'Manage Reviews', icon: MessageSquare },
   { to: '/admin/reports', label: 'Backup & Reports', icon: FileSpreadsheet },
   { to: '/admin/audit-logs', label: 'Audit Logs', icon: History },
   { to: '/admin/settings', label: 'Settings', icon: Settings }

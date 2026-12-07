@@ -58,6 +58,7 @@ const roomBookingSchema = new mongoose.Schema(
       name: { type: String, trim: true, default: '' },
       email: { type: String, trim: true, lowercase: true, default: '' },
       mobile: { type: String, trim: true, default: '' },
+      profession: { type: String, trim: true, default: '' },
       peopleCount: { type: Number, min: 1, default: 1 },
       notes: { type: String, trim: true, default: '' }
     },

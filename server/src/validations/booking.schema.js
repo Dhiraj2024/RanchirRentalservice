@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { dateStringSchema, emailSchema, mobileSchema, objectIdSchema } from './common.schema.js';
+import {
+  customerDetailsSchema,
+  dateStringSchema,
+  emailSchema,
+  mobileSchema,
+  objectIdSchema
+} from './common.schema.js';
 
 export const bookingQuoteSchema = z
   .object({
@@ -12,7 +18,17 @@ export const bookingQuoteSchema = z
     path: ['checkOut']
   });
 
-export const createBookingSchema = bookingQuoteSchema;
+export const createBookingSchema = z
+  .object({
+    propertyId: objectIdSchema,
+    checkIn: dateStringSchema,
+    checkOut: dateStringSchema,
+    customer: customerDetailsSchema.optional()
+  })
+  .refine((d) => d.checkOut >= d.checkIn, {
+    message: 'Check-out date cannot be before check-in date',
+    path: ['checkOut']
+  });
 
 export const cancelBookingSchema = z.object({
   reason: z.string().trim().min(3, 'Please provide a cancellation reason').max(500)

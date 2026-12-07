@@ -7,22 +7,19 @@ let ioInstance = null;
 
 export const getIO = () => ioInstance;
 
-// export const initSocketServer = (httpServer) => {
-//   ioInstance = new Server(httpServer, {
-//     cors: {
-//       origin: env.clientUrls,
-//       credentials: true
-//     }
-//   });
+const extractCookieToken = (cookieHeader = '') => {
+  for (const part of String(cookieHeader).split(';')) {
+    const [k, ...rest] = part.trim().split('=');
+    if (k === 'token') return decodeURIComponent(rest.join('='));
+  }
+  return null;
+};
+
 export const initSocketServer = (httpServer) => {
   ioInstance = new Server(httpServer, {
     cors: {
       origin: (origin, callback) => {
-        if (
-          !origin ||
-          env.clientUrls.includes(origin) ||
-          origin.endsWith('.devtunnels.ms')
-        ) {
+        if (!origin || env.clientUrls.includes(origin)) {
           callback(null, true);
         } else {
           callback(new Error('Not allowed by Socket CORS'));
@@ -31,10 +28,12 @@ export const initSocketServer = (httpServer) => {
       credentials: true
     }
   });
+
   ioInstance.use(async (socket, next) => {
     try {
       const token =
         socket.handshake.auth?.token ||
+        extractCookieToken(socket.handshake.headers?.cookie) ||
         (socket.handshake.headers?.authorization?.startsWith('Bearer ')
           ? socket.handshake.headers.authorization.slice(7).trim()
           : null);
@@ -43,10 +42,15 @@ export const initSocketServer = (httpServer) => {
         return next(new Error('Authentication required'));
       }
 
-      const payload = jwt.verify(token, env.jwtSecret);
-      const user = await User.findById(payload.sub).select('role status name').lean();
+      const payload = jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] });
+      const user = await User.findById(payload.sub)
+        .select('role status name tokenVersion')
+        .lean();
       if (!user || user.status !== 'active') {
         return next(new Error('Account inactive or blocked'));
+      }
+      if ((payload.ver ?? 0) !== (user.tokenVersion ?? 0)) {
+        return next(new Error('Session revoked'));
       }
 
       socket.user = {

@@ -41,16 +41,16 @@ export function PropertyCard({ property }) {
 
   return (
     <article className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-shadow flex flex-col">
-      <div className="relative aspect-[16/10] bg-slate-100 overflow-hidden">
+      <div className="relative min-h-[12rem] bg-slate-100 overflow-hidden flex items-center justify-center">
         {currentImg ? (
           <img
             src={currentImg}
             alt={property.name}
             loading="lazy"
-            className="w-full h-full object-cover"
+            className="w-full h-auto max-h-80 object-contain"
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-slate-400 text-sm">
+          <div className="w-full h-48 flex items-center justify-center text-slate-400 text-sm">
             No image uploaded
           </div>
         )}
@@ -106,7 +106,16 @@ export function PropertyCard({ property }) {
           </div>
           <div className="inline-flex items-center gap-1 text-xs font-semibold bg-amber-50 text-amber-700 px-2 py-1 rounded-lg shrink-0">
             <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-            <span>{Number(property.rating || 4.5).toFixed(1)}</span>
+            {property.reviewCount > 0 ? (
+              <>
+                <span>{Number(property.rating).toFixed(1)}</span>
+                <span className="text-[10px] font-normal text-amber-700/80">
+                  ({property.reviewCount})
+                </span>
+              </>
+            ) : (
+              <span>New</span>
+            )}
           </div>
         </div>
 
