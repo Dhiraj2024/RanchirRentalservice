@@ -43,8 +43,12 @@ export const env = {
     apiSecret: process.env.CLOUDINARY_API_SECRET || ''
   },
 
+  smtpHost: process.env.SMTP_HOST || 'smtp-relay.brevo.com',
+  smtpPort: Number(process.env.SMTP_PORT) || 587,
+  smtpUser: process.env.SMTP_USER || process.env.BREVO_SMTP_LOGIN || '',
+  smtpPass: process.env.SMTP_PASS || '',
   brevoApiKey: process.env.BREVO_API_KEY || '',
-  brevoSmtpLogin: process.env.BREVO_SMTP_LOGIN || '',
+  brevoSmtpLogin: process.env.BREVO_SMTP_LOGIN || process.env.SMTP_USER || '',
   emailFrom: process.env.EMAIL_FROM || 'no-reply@ranchirentalservice.com',
   appName: process.env.APP_NAME || 'Ranchi Rental Service',
 
@@ -69,7 +73,7 @@ export const validateRequiredEnv = () => {
   if (env.isProd) {
     if (!process.env.CLIENT_URL) missing.push('CLIENT_URL');
     if (!env.adminUpiId) missing.push('ADMIN_UPI_ID');
-    if (!env.brevoApiKey) missing.push('BREVO_API_KEY');
+    if (!env.brevoApiKey && !env.smtpPass) missing.push('BREVO_API_KEY or SMTP_PASS');
     if (!process.env.EMAIL_FROM) missing.push('EMAIL_FROM');
   }
 

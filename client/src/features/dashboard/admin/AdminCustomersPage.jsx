@@ -3,15 +3,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, CheckCircle2, Eye, MessageCircle, Phone, Trash2, X } from 'lucide-react';
 import { api } from '../../../services/api.js';
 import { Loader } from '../../../components/common/Loader.jsx';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue.js';
 
 export default function AdminCustomersPage() {
   const qc = useQueryClient();
   const [q, setQ] = useState('');
+  const debouncedQ = useDebouncedValue(q, 300);
   const [historyData, setHistoryData] = useState(null);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['admin', 'customers', q],
-    queryFn: async () => (await api.get('/admin/customers', { params: { q } })).data
+    queryKey: ['admin', 'customers', debouncedQ],
+    queryFn: async () => (await api.get('/admin/customers', { params: { q: debouncedQ } })).data
   });
 
   const actionMutation = useMutation({
@@ -19,7 +21,14 @@ export default function AdminCustomersPage() {
       action === 'delete'
         ? api.delete(`/admin/customers/${id}`)
         : api.patch(`/admin/customers/${id}/${action}`, {}),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'customers'] })
+    onSuccess: (_res, vars) => {
+      qc.invalidateQueries({ queryKey: ['admin', 'customers'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'stats'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'reviews'] });
+      if (vars.action === 'delete' && historyData?.customer?._id === vars.id) {
+        setHistoryData(null);
+      }
+    }
   });
 
   const openHistory = async (id) => {
@@ -136,7 +145,11 @@ export default function AdminCustomersPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          if (window.confirm(`Delete customer "${c.name}"? History remains preserved.`)) {
+                          if (
+                            window.confirm(
+                              `Delete customer "${c.name}" permanently from the database?`
+                            )
+                          ) {
                             actionMutation.mutate({ id: c._id, action: 'delete' });
                           }
                         }}

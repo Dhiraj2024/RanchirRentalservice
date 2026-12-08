@@ -36,13 +36,12 @@ const toSlug = (name) =>
     .replace(/^-|-$/g, '');
 
 export const getPublicLocalities = asyncHandler(async (_req, res) => {
-  const localities = await Locality.find({ isActive: true })
-    .sort({ sortOrder: 1, name: 1 })
-    .lean();
-
-  const counts = await Property.aggregate([
-    { $match: { isDeleted: false } },
-    { $group: { _id: '$locality', propertyCount: { $sum: 1 } } }
+  const [localities, counts] = await Promise.all([
+    Locality.find({ isActive: true }).sort({ sortOrder: 1, name: 1 }).lean(),
+    Property.aggregate([
+      { $match: { isDeleted: false } },
+      { $group: { _id: '$locality', propertyCount: { $sum: 1 } } }
+    ])
   ]);
   const countMap = new Map(counts.map((c) => [c._id.toString(), c.propertyCount]));
 

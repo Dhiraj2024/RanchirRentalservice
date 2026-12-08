@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api.js';
 
 const AuthContext = createContext(null);
@@ -23,40 +23,43 @@ export function AuthProvider({ children }) {
     fetchMe();
   }, [fetchMe]);
 
-  const login = async (credentials) => {
+  const login = useCallback(async (credentials) => {
     const res = await api.post('/auth/login', credentials);
     const { user: loggedInUser } = res.data.data;
     setUser(loggedInUser);
     return loggedInUser;
-  };
+  }, []);
 
-  const register = async (payload) => {
+  const register = useCallback(async (payload) => {
     const res = await api.post('/auth/register', payload);
     const { user: createdUser } = res.data.data;
     setUser(createdUser);
     return createdUser;
-  };
+  }, []);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       await api.post('/auth/logout');
     } finally {
       localStorage.removeItem('rrs_socket_token');
       setUser(null);
     }
-  };
+  }, []);
 
-  const value = {
-    user,
-    loading,
-    isAuthenticated: Boolean(user),
-    isAdmin: user?.role === 'admin',
-    login,
-    register,
-    logout,
-    refreshUser: fetchMe,
-    setUser
-  };
+  const value = useMemo(
+    () => ({
+      user,
+      loading,
+      isAuthenticated: Boolean(user),
+      isAdmin: user?.role === 'admin',
+      login,
+      register,
+      logout,
+      refreshUser: fetchMe,
+      setUser
+    }),
+    [user, loading, login, register, logout, fetchMe]
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

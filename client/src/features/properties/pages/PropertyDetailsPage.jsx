@@ -17,6 +17,7 @@ import { useVisitCart } from '../../../context/VisitCartContext.jsx';
 import { usePublicSettings } from '../../../queries/useMasterData.js';
 import { usePropertyAvailability, usePublicProperty } from '../../../queries/useProperties.js';
 import { Loader } from '../../../components/common/Loader.jsx';
+import { optimizeImageUrl } from '../../../utils/imageUrl.js';
 import { PropertyReviewsSection } from '../../reviews/components/PropertyReviewsSection.jsx';
 
 export default function PropertyDetailsPage() {
@@ -50,8 +51,9 @@ export default function PropertyDetailsPage() {
           <div className="min-h-[16rem] rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center">
             {images[activeImage]?.url ? (
               <img
-                src={images[activeImage].url}
+                src={optimizeImageUrl(images[activeImage].url, 1100)}
                 alt={property.name}
+                decoding="async"
                 className="w-full h-auto max-h-[34rem] object-contain"
               />
             ) : (
@@ -72,7 +74,13 @@ export default function PropertyDetailsPage() {
                     activeImage === idx ? 'border-brand-600' : 'border-transparent'
                   }`}
                 >
-                  <img src={img.url} alt="" className="h-full w-auto max-w-full object-contain" />
+                  <img
+                    src={optimizeImageUrl(img.url, 240)}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-auto max-w-full object-contain"
+                  />
                 </button>
               ))}
             </div>

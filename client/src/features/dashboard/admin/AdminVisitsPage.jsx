@@ -4,6 +4,12 @@ import { Check, MessageCircle, Phone, Plus, X } from 'lucide-react';
 import { api } from '../../../services/api.js';
 import { AdminDateFilter } from '../../../components/common/AdminDateFilter.jsx';
 import { Loader } from '../../../components/common/Loader.jsx';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue.js';
+import {
+  isValidIndianMobile,
+  MOBILE_VALIDATION_MESSAGE,
+  sanitizeMobileInput
+} from '../../../utils/mobileValidation.js';
 
 const SLOT_LABELS = [
   '9 AM – 10 AM',
@@ -46,13 +52,14 @@ export default function AdminVisitsPage({ source = 'ONLINE' }) {
   const [statusFilter, setStatusFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('');
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 300);
   const [modalOpen, setModalOpen] = useState(false);
   const [offlineForm, setOfflineForm] = useState(INITIAL_OFFLINE_FORM);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
   const { data, isLoading } = useQuery({
-    queryKey: ['admin', 'visits', source, statusFilter, dateFilter, search],
+    queryKey: ['admin', 'visits', source, statusFilter, dateFilter, debouncedSearch],
     queryFn: async () =>
       (
         await api.get('/admin/visits', {
@@ -60,7 +67,7 @@ export default function AdminVisitsPage({ source = 'ONLINE' }) {
             source,
             status: statusFilter || undefined,
             date: dateFilter || undefined,
-            q: search.trim() || undefined
+            q: debouncedSearch.trim() || undefined
           }
         })
       ).data
@@ -404,6 +411,10 @@ export default function AdminVisitsPage({ source = 'ONLINE' }) {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (!isValidIndianMobile(offlineForm.customer.mobile)) {
+                  setError(MOBILE_VALIDATION_MESSAGE);
+                  return;
+                }
                 createOfflineMutation.mutate({
                   ...offlineForm,
                   slot: Number(offlineForm.slot),
@@ -473,12 +484,21 @@ export default function AdminVisitsPage({ source = 'ONLINE' }) {
                     Mobile Number *
                   </label>
                   <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    pattern="[6-9][0-9]{9}"
+                    title={MOBILE_VALIDATION_MESSAGE}
+                    placeholder="10-digit Indian mobile"
                     required
                     value={offlineForm.customer.mobile}
                     onChange={(e) =>
                       setOfflineForm((f) => ({
                         ...f,
-                        customer: { ...f.customer, mobile: e.target.value }
+                        customer: {
+                          ...f.customer,
+                          mobile: sanitizeMobileInput(e.target.value)
+                        }
                       }))
                     }
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"

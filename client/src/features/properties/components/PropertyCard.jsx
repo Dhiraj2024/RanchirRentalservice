@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarCheck,
@@ -12,6 +12,7 @@ import {
   Users
 } from 'lucide-react';
 import { useVisitCart } from '../../../context/VisitCartContext.jsx';
+import { optimizeImageUrl } from '../../../utils/imageUrl.js';
 
 const STATUS_BADGE = {
   AVAILABLE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -21,7 +22,7 @@ const STATUS_BADGE = {
   UNAVAILABLE: 'bg-slate-100 text-slate-600 border-slate-200'
 };
 
-export function PropertyCard({ property }) {
+export const PropertyCard = memo(function PropertyCard({ property }) {
   const images = property.images || [];
   const [imgIdx, setImgIdx] = useState(0);
   const { hasInCart, addToCart, removeFromCart } = useVisitCart();
@@ -37,7 +38,7 @@ export function PropertyCard({ property }) {
     setImgIdx((prev) => (prev === images.length - 1 ? 0 : prev + 1));
   };
 
-  const currentImg = images[imgIdx]?.url;
+  const currentImg = optimizeImageUrl(images[imgIdx]?.url, 720);
 
   return (
     <article className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-shadow flex flex-col">
@@ -47,6 +48,7 @@ export function PropertyCard({ property }) {
             src={currentImg}
             alt={property.name}
             loading="lazy"
+            decoding="async"
             className="w-full h-auto max-h-80 object-contain"
           />
         ) : (
@@ -198,4 +200,4 @@ export function PropertyCard({ property }) {
       </div>
     </article>
   );
-}
+});

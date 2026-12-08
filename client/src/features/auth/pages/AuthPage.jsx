@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { KeyRound, Lock, Mail, Phone, User } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import { api } from '../../../services/api.js';
+import { PasswordInput } from '../../../components/common/PasswordInput.jsx';
+import { MOBILE_VALIDATION_MESSAGE, sanitizeMobileInput } from '../../../utils/mobileValidation.js';
 import {
   forgotPasswordSchema,
   loginSchema,
@@ -238,17 +240,15 @@ export default function AuthPage() {
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Password</label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="password"
-                  required
-                  value={form.password}
-                  onChange={(e) => updateField('password', e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-                />
-              </div>
+              <PasswordInput
+                required
+                autoComplete="current-password"
+                value={form.password}
+                onChange={(e) => updateField('password', e.target.value)}
+                placeholder="••••••••"
+                leftIcon={<Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />}
+                className="w-full pl-9 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
             </div>
             <div className="flex justify-end">
               <button
@@ -309,9 +309,13 @@ export default function AuthPage() {
                 <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                 <input
                   type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  pattern="[6-9][0-9]{9}"
+                  title={MOBILE_VALIDATION_MESSAGE}
                   required
                   value={form.mobile}
-                  onChange={(e) => updateField('mobile', e.target.value)}
+                  onChange={(e) => updateField('mobile', sanitizeMobileInput(e.target.value))}
                   placeholder="9876543210"
                   className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
                 />
@@ -319,24 +323,26 @@ export default function AuthPage() {
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Password</label>
-              <input
-                type="password"
+              <PasswordInput
                 required
+                autoComplete="new-password"
                 value={form.password}
                 onChange={(e) => updateField('password', e.target.value)}
                 placeholder="Min 8 chars, upper, lower, number"
-                className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                leftIcon={<Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />}
+                className="w-full pl-9 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Confirm Password</label>
-              <input
-                type="password"
+              <PasswordInput
                 required
+                autoComplete="new-password"
                 value={form.confirmPassword}
                 onChange={(e) => updateField('confirmPassword', e.target.value)}
                 placeholder="Re-enter password"
-                className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                leftIcon={<Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />}
+                className="w-full pl-9 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
             <button
@@ -424,23 +430,26 @@ export default function AuthPage() {
           <form onSubmit={handleResetPassword} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">New Password</label>
-              <input
-                type="password"
+              <PasswordInput
                 required
+                autoComplete="new-password"
                 value={form.newPassword}
                 onChange={(e) => updateField('newPassword', e.target.value)}
                 placeholder="Min 8 chars, upper, lower, number"
-                className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm"
+                leftIcon={<Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />}
+                className="w-full pl-9 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Confirm New Password</label>
-              <input
-                type="password"
+              <PasswordInput
                 required
+                autoComplete="new-password"
                 value={form.confirmPassword}
                 onChange={(e) => updateField('confirmPassword', e.target.value)}
-                className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm"
+                placeholder="Re-enter new password"
+                leftIcon={<Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />}
+                className="w-full pl-9 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
             <button

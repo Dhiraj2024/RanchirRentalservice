@@ -5,6 +5,8 @@ export const createSocketConnection = (token) => {
   return io(url, {
     ...(token ? { auth: { token } } : {}),
     withCredentials: true,
-    transports: ['websocket', 'polling']
+    transports: ['websocket', 'polling'],
+    reconnectionAttempts: 5,
+    reconnectionDelay: 2500
   });
 };

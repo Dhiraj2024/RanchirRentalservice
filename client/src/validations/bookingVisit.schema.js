@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { INDIAN_MOBILE_REGEX, MOBILE_VALIDATION_MESSAGE } from '../utils/mobileValidation.js';
+
 export const customerDetailsSchema = z.object({
   name: z
     .string()
@@ -9,10 +11,7 @@ export const customerDetailsSchema = z.object({
   mobile: z
     .string()
     .trim()
-    .transform((val) => val.replace(/[\s-]/g, '').replace(/^(\+91|91)(?=\d{10}$)/, ''))
-    .refine((val) => /^[6-9]\d{9}$/.test(val), {
-      message: 'Enter a valid 10-digit Indian mobile number'
-    }),
+    .regex(INDIAN_MOBILE_REGEX, MOBILE_VALIDATION_MESSAGE),
   email: z
     .string()
     .trim()

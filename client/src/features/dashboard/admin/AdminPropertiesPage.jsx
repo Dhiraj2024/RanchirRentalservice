@@ -23,6 +23,13 @@ import {
   useSuitableFor
 } from '../../../queries/useMasterData.js';
 import { Loader } from '../../../components/common/Loader.jsx';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue.js';
+import { optimizeImageUrl } from '../../../utils/imageUrl.js';
+import {
+  isValidIndianMobile,
+  MOBILE_VALIDATION_MESSAGE,
+  sanitizeMobileInput
+} from '../../../utils/mobileValidation.js';
 
 const EMPTY_FORM = {
   name: '',
@@ -95,6 +102,7 @@ export default function AdminPropertiesPage() {
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 300);
   const [localityFilter, setLocalityFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -118,14 +126,14 @@ export default function AdminPropertiesPage() {
   const { data: ownerProfessions = [] } = useOwnerProfessions();
 
   const { data, isLoading } = useQuery({
-    queryKey: ['admin', 'properties', page, search, localityFilter, statusFilter],
+    queryKey: ['admin', 'properties', page, debouncedSearch, localityFilter, statusFilter],
     queryFn: async () =>
       (
         await api.get('/admin/properties', {
           params: {
             page,
             limit: 15,
-            q: search || undefined,
+            q: debouncedSearch || undefined,
             locality: localityFilter || undefined,
             status: statusFilter || undefined
           }
@@ -167,6 +175,8 @@ export default function AdminPropertiesPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin', 'properties'] });
       qc.invalidateQueries({ queryKey: ['properties'] });
+      qc.invalidateQueries({ queryKey: ['localities'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'stats'] });
       setNotice('Property deleted.');
     },
     onError: (err) => setError(err.message)
@@ -439,8 +449,10 @@ export default function AdminPropertiesPage() {
                   <td className="p-3">
                     <div className="flex items-center gap-3">
                       <img
-                        src={p.images?.[0]?.url || 'https://placehold.co/80x60?text=Room'}
+                        src={optimizeImageUrl(p.images?.[0]?.url, 160) || 'https://placehold.co/80x60?text=Room'}
                         alt=""
+                        loading="lazy"
+                        decoding="async"
                         className="w-16 h-12 rounded-lg object-contain bg-slate-100 shrink-0"
                       />
                       <div>
@@ -603,6 +615,10 @@ export default function AdminPropertiesPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (!isValidIndianMobile(form.owner.mobile)) {
+                  setError(`Owner Mobile: ${MOBILE_VALIDATION_MESSAGE}`);
+                  return;
+                }
                 saveMutation.mutate({
                   ...form,
                   pricePerDay: Number(form.pricePerDay),
@@ -630,10 +646,19 @@ export default function AdminPropertiesPage() {
                     Owner Mobile (Private)
                   </label>
                   <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    pattern="[6-9][0-9]{9}"
+                    title={MOBILE_VALIDATION_MESSAGE}
+                    placeholder="10-digit Indian mobile"
                     required
                     value={form.owner.mobile}
                     onChange={(e) =>
-                      setForm((p) => ({ ...p, owner: { ...p.owner, mobile: e.target.value } }))
+                      setForm((p) => ({
+                        ...p,
+                        owner: { ...p.owner, mobile: sanitizeMobileInput(e.target.value) }
+                      }))
                     }
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
                   />
@@ -871,7 +896,13 @@ export default function AdminPropertiesPage() {
                     {form.images.map((img, idx) => (
                       <div key={`${img.url}-${idx}`} className="relative rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
                         <div className="h-28 bg-slate-100 flex items-center justify-center p-1">
-                          <img src={img.url} alt="" className="max-w-full max-h-full object-contain" />
+                          <img
+                            src={optimizeImageUrl(img.url, 320)}
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                            className="max-w-full max-h-full object-contain"
+                          />
                         </div>
                         <div className="flex items-center justify-between p-1 bg-white">
                           <button

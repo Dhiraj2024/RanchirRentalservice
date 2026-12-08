@@ -14,10 +14,7 @@ export const emailSchema = z
 export const mobileSchema = z
   .string()
   .trim()
-  .transform((val) => val.replace(/[\s-]/g, '').replace(/^(\+91|91)(?=\d{10}$)/, ''))
-  .refine((val) => /^[6-9]\d{9}$/.test(val), {
-    message: 'Enter a valid 10-digit Indian mobile number'
-  });
+  .regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit Indian mobile number');
 
 export const passwordSchema = z
   .string()

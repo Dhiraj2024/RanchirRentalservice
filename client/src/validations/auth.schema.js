@@ -1,13 +1,12 @@
 import { z } from 'zod';
 
+import { INDIAN_MOBILE_REGEX, MOBILE_VALIDATION_MESSAGE } from '../utils/mobileValidation.js';
+
 const emailField = z.string().trim().toLowerCase().email('Enter a valid email address');
 const mobileField = z
   .string()
   .trim()
-  .transform((val) => val.replace(/[\s-]/g, '').replace(/^(\+91|91)(?=\d{10}$)/, ''))
-  .refine((val) => /^[6-9]\d{9}$/.test(val), {
-    message: 'Enter a valid 10-digit Indian mobile number'
-  });
+  .regex(INDIAN_MOBILE_REGEX, MOBILE_VALIDATION_MESSAGE);
 const passwordField = z
   .string()
   .min(8, 'Password must be at least 8 characters')

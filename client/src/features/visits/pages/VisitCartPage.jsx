@@ -13,6 +13,8 @@ import {
 import { api } from '../../../services/api.js';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import { useVisitCart } from '../../../context/VisitCartContext.jsx';
+import { optimizeImageUrl } from '../../../utils/imageUrl.js';
+import { sanitizeMobileInput } from '../../../utils/mobileValidation.js';
 import { usePublicSettings } from '../../../queries/useMasterData.js';
 import { sanitizePolicyHtml } from '../../../utils/sanitizeHtml.js';
 import {
@@ -262,8 +264,10 @@ export default function VisitCartPage() {
               {items.map((p) => (
                 <div key={p._id} className="p-4 flex items-center gap-4">
                   <img
-                    src={p.images?.[0]?.url || 'https://placehold.co/120x90?text=Room'}
+                    src={optimizeImageUrl(p.images?.[0]?.url, 240) || 'https://placehold.co/120x90?text=Room'}
                     alt={p.name}
+                    loading="lazy"
+                    decoding="async"
                     className="w-24 h-20 rounded-xl object-contain bg-slate-100 shrink-0"
                   />
                   <div className="flex-1 min-w-0">
@@ -437,10 +441,15 @@ export default function VisitCartPage() {
                     </label>
                     <input
                       type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       placeholder="10-digit Indian mobile number *"
                       value={customer.mobile}
                       onChange={(e) => {
-                        setCustomer((c) => ({ ...c, mobile: e.target.value }));
+                        setCustomer((c) => ({
+                          ...c,
+                          mobile: sanitizeMobileInput(e.target.value)
+                        }));
                         setFieldErrors((f) => ({ ...f, mobile: undefined }));
                       }}
                       className={`w-full px-3 py-2 rounded-lg border text-sm ${

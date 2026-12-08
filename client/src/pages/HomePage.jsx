@@ -34,6 +34,7 @@ export default function HomePage() {
   const { data: propertiesPayload, isLoading } = usePublicProperties(filters);
   const { data: featuredReviews = [] } = useQuery({
     queryKey: ['reviews', 'featured'],
+    staleTime: 5 * 60_000,
     queryFn: async () => (await api.get('/reviews/featured')).data.data
   });
 
@@ -56,6 +57,8 @@ export default function HomePage() {
         <img
           src={heroRoomImg}
           alt="Furnished rental room in Ranchi"
+          decoding="async"
+          fetchPriority="high"
           className="absolute inset-0 w-full h-full object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-slate-900/65 to-slate-900/35" />

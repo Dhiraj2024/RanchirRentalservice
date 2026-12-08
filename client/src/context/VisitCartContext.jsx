@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 const STORAGE_KEY = 'rrs_visit_cart';
 const VisitCartContext = createContext(null);
@@ -62,20 +62,19 @@ export function VisitCartProvider({ children }) {
     setItems([]);
   }, []);
 
-  return (
-    <VisitCartContext.Provider
-      value={{
-        items,
-        count: items.length,
-        hasInCart,
-        addToCart,
-        removeFromCart,
-        clearCart
-      }}
-    >
-      {children}
-    </VisitCartContext.Provider>
+  const value = useMemo(
+    () => ({
+      items,
+      count: items.length,
+      hasInCart,
+      addToCart,
+      removeFromCart,
+      clearCart
+    }),
+    [items, hasInCart, addToCart, removeFromCart, clearCart]
   );
+
+  return <VisitCartContext.Provider value={value}>{children}</VisitCartContext.Provider>;
 }
 
 export function useVisitCart() {

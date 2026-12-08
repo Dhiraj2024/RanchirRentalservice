@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import {
   useAmenities,
@@ -5,12 +6,26 @@ import {
   usePropertyTypes,
   useSuitableFor
 } from '../../../queries/useMasterData.js';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue.js';
 
 export function PropertyFilters({ filters, onChange, onReset }) {
   const { data: localities = [] } = useLocalities();
   const { data: propertyTypes = [] } = usePropertyTypes();
   const { data: suitableForList = [] } = useSuitableFor();
   const { data: amenities = [] } = useAmenities();
+
+  const [searchInput, setSearchInput] = useState(filters.q || '');
+  const debouncedSearch = useDebouncedValue(searchInput, 300);
+
+  useEffect(() => {
+    setSearchInput(filters.q || '');
+  }, [filters.q]);
+
+  useEffect(() => {
+    if (debouncedSearch !== (filters.q || '')) {
+      onChange({ ...filters, q: debouncedSearch, page: 1 });
+    }
+  }, [debouncedSearch]);
 
   const toggleAmenity = (id) => {
     const current = filters.amenities || [];
@@ -27,8 +42,8 @@ export function PropertyFilters({ filters, onChange, onReset }) {
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
           <input
             type="text"
-            value={filters.q || ''}
-            onChange={(e) => onChange({ ...filters, q: e.target.value, page: 1 })}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search room, flat, hostel, or keyword..."
             className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
           />

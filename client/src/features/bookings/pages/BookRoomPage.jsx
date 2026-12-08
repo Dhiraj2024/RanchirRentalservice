@@ -10,6 +10,7 @@ import {
 } from '../../../validations/bookingVisit.schema.js';
 import { UpiPaymentCard } from '../../payments/components/UpiPaymentCard.jsx';
 import { Loader } from '../../../components/common/Loader.jsx';
+import { sanitizeMobileInput } from '../../../utils/mobileValidation.js';
 
 const getTodayStr = () => new Date().toISOString().slice(0, 10);
 
@@ -276,8 +277,12 @@ export default function BookRoomPage() {
                     </label>
                     <input
                       type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       value={customer.mobile}
-                      onChange={(e) => updateCustomerField('mobile', e.target.value)}
+                      onChange={(e) =>
+                        updateCustomerField('mobile', sanitizeMobileInput(e.target.value))
+                      }
                       placeholder="10-digit Indian mobile number"
                       className={`w-full px-3 py-2 rounded-lg border text-sm ${
                         fieldErrors.mobile ? 'border-red-400' : 'border-slate-300'

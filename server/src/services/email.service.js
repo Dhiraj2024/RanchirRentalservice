@@ -20,14 +20,18 @@ const getOtpTemplate = async () => {
 };
 
 const sendViaBrevoSmtp = async ({ to, subject, htmlContent, textContent }) => {
-  const smtpUser = env.brevoSmtpLogin || env.emailFrom;
+  const smtpHost = env.smtpHost || 'smtp-relay.brevo.com';
+  const smtpPort = Number(env.smtpPort) || 587;
+  const smtpUser = env.smtpUser || env.brevoSmtpLogin || env.emailFrom;
+  const smtpPass = env.smtpPass || env.brevoApiKey;
+
   const transporter = nodemailer.createTransport({
-    host: 'smtp-relay.brevo.com',
-    port: 587,
-    secure: false,
+    host: smtpHost,
+    port: smtpPort,
+    secure: smtpPort === 465,
     auth: {
       user: smtpUser,
-      pass: env.brevoApiKey
+      pass: smtpPass
     }
   });
 
@@ -65,21 +69,25 @@ const sendViaBrevoRest = async ({ to, subject, htmlContent, textContent }) => {
   return response.data;
 };
 
-export const sendBrevoEmail = async ({ to, subject, htmlContent, textContent, devHint }) => {
-  if (!env.brevoApiKey) {
-    if (env.isProd) {
-      throw new ApiError(500, 'Email service is not configured', 'EMAIL_NOT_CONFIGURED');
+export const sendBrevoEmail = async ({ to, subject, htmlContent, textContent }) => {
+  const credential = env.smtpPass || env.brevoApiKey;
+  if (!credential) {
+    if (env.isTest) {
+      return { skipped: true, provider: 'test-noop', to, subject };
     }
-    if (!env.isTest && devHint) {
-      console.warn(`[DEV EMAIL FALLBACK] To: ${to} | ${devHint}`);
-    }
-    return { skipped: true, provider: 'dev-fallback', to, subject };
+    throw new ApiError(
+      500,
+      'Email service is not configured. Set SMTP_PASS or BREVO_API_KEY in server/.env.',
+      'EMAIL_NOT_CONFIGURED'
+    );
   }
 
-  const isSmtpKey = env.brevoApiKey.startsWith('xsmtpsib-');
+  const isSmtpTransport =
+    Boolean(env.smtpUser || env.brevoSmtpLogin || env.smtpPass) ||
+    credential.startsWith('xsmtpsib-');
 
   try {
-    if (isSmtpKey) {
+    if (isSmtpTransport) {
       return await sendViaBrevoSmtp({ to, subject, htmlContent, textContent });
     }
     return await sendViaBrevoRest({ to, subject, htmlContent, textContent });
@@ -87,13 +95,14 @@ export const sendBrevoEmail = async ({ to, subject, htmlContent, textContent, de
     const upstreamStatus = err?.response?.status || err?.responseCode;
     const upstreamMsg = err?.response?.data?.message || err?.message || 'Brevo delivery error';
 
-    if (!env.isProd && !env.isTest && (upstreamStatus === 401 || upstreamStatus === 535)) {
-      console.warn(
-        `[Brevo Auth Warning] Upstream Brevo auth rejected (${upstreamStatus}: ${upstreamMsg}). ` +
-          `Use an xkeysib- v3 API key in BREVO_API_KEY or set BREVO_SMTP_LOGIN for xsmtpsib- SMTP keys. ` +
-          `Falling back to console log in development. ${devHint || ''}`
+    if (upstreamStatus === 401 || upstreamStatus === 535) {
+      throw new ApiError(
+        502,
+        env.isProd
+          ? 'Failed to deliver verification email. Please contact support.'
+          : `Brevo authentication failed (${upstreamStatus}: ${upstreamMsg}). Check SMTP_USER / SMTP_PASS or BREVO_API_KEY in server/.env.`,
+        'EMAIL_DELIVERY_FAILED'
       );
-      return { skipped: true, provider: 'dev-fallback', to, subject };
     }
 
     throw new ApiError(
@@ -125,7 +134,6 @@ export const sendOtpEmail = async ({ to, otp, purpose }) => {
     to,
     subject,
     htmlContent,
-    textContent,
-    devHint: `OTP=${otp} (${purpose})`
+    textContent
   });
 };

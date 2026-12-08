@@ -5,6 +5,7 @@ import { Calendar, Lock, MapPin, MessageCircle, Phone, ShoppingBag, XCircle } fr
 import { api } from '../../../services/api.js';
 import { usePublicSettings } from '../../../queries/useMasterData.js';
 import { Loader } from '../../../components/common/Loader.jsx';
+import { optimizeImageUrl } from '../../../utils/imageUrl.js';
 import { UpiPaymentCard } from '../../payments/components/UpiPaymentCard.jsx';
 
 export default function MyVisitsPage() {
@@ -108,8 +109,10 @@ export default function MyVisitsPage() {
               >
                 <div className="flex flex-col sm:flex-row gap-4">
                   <img
-                    src={coverImage}
+                    src={optimizeImageUrl(coverImage, 320)}
                     alt={allProps[0]?.name || ''}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full sm:w-40 h-28 rounded-xl object-contain bg-slate-100 shrink-0"
                   />
                   <div className="flex-1 space-y-2.5">
@@ -233,8 +236,10 @@ export default function MyVisitsPage() {
                         className="flex items-center gap-3 rounded-xl border border-slate-200 p-2.5 bg-slate-50/70 hover:bg-slate-100/70 transition"
                       >
                         <img
-                          src={p.images?.[0]?.url || 'https://placehold.co/80x60?text=Room'}
+                          src={optimizeImageUrl(p.images?.[0]?.url, 160) || 'https://placehold.co/80x60?text=Room'}
                           alt={p.name}
+                          loading="lazy"
+                          decoding="async"
                           className="w-14 h-12 rounded-lg object-contain bg-slate-200 shrink-0"
                         />
                         <div className="min-w-0">

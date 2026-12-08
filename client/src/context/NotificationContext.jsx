@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './AuthContext.jsx';
 import { api } from '../services/api.js';
@@ -97,38 +97,45 @@ export function NotificationProvider({ children }) {
     };
   }, [isAuthenticated, isAdmin, qc]);
 
-  const markRead = async (id) => {
+  const markRead = useCallback(async (id) => {
     await api.patch(`/notifications/${id}/read`);
     setNotifications((prev) => prev.map((n) => (n._id === id ? { ...n, isRead: true } : n)));
     setUnreadCount((c) => Math.max(0, c - 1));
-  };
+  }, []);
 
-  const markAllRead = async () => {
+  const markAllRead = useCallback(async () => {
     await api.patch('/notifications/read-all');
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
     setUnreadCount(0);
-  };
+  }, []);
 
-  const handleAdminDismiss = async (id) => {
+  const handleAdminDismiss = useCallback(async (id) => {
     await api.patch(`/admin/notifications/${id}/handled`);
     setAdminPending((prev) => prev.filter((n) => n._id !== id));
-  };
+  }, []);
 
-  return (
-    <NotificationContext.Provider
-      value={{
-        notifications,
-        adminPending,
-        unreadCount,
-        loadNotifications,
-        markRead,
-        markAllRead,
-        handleAdminDismiss
-      }}
-    >
-      {children}
-    </NotificationContext.Provider>
+  const value = useMemo(
+    () => ({
+      notifications,
+      adminPending,
+      unreadCount,
+      loadNotifications,
+      markRead,
+      markAllRead,
+      handleAdminDismiss
+    }),
+    [
+      notifications,
+      adminPending,
+      unreadCount,
+      loadNotifications,
+      markRead,
+      markAllRead,
+      handleAdminDismiss
+    ]
   );
+
+  return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;
 }
 
 export function useNotifications() {

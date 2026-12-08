@@ -1,14 +1,18 @@
 import bcrypt from 'bcryptjs';
 import {
   AuditLog,
+  Notification,
+  Otp,
   Property,
   Refund,
+  Review,
   RoomBooking,
   RoomPayment,
   User,
   Visit,
   VisitPayment
 } from '../models/index.js';
+import { recomputePropertyRating } from './review.controller.js';
 import { badRequest, conflict, notFound } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { getTodayIST } from '../utils/dateHelpers.js';
@@ -247,10 +251,21 @@ export const deleteCustomer = asyncHandler(async (req, res) => {
   const customer = await User.findOne({ _id: req.params.id, role: 'user' });
   if (!customer) throw notFound('Customer not found');
 
-  // Preserve financial/booking history while disabling customer access
-  customer.status = 'deleted';
-  customer.tokenVersion = (customer.tokenVersion || 0) + 1;
-  await customer.save();
+  const userReviews = await Review.find({ user: customer._id }).select('property').lean();
+  const affectedPropertyIds = [
+    ...new Set(userReviews.map((r) => r.property?.toString()).filter(Boolean))
+  ];
+
+  await Promise.all([
+    User.deleteOne({ _id: customer._id }),
+    Notification.deleteMany({ user: customer._id }),
+    Otp.deleteMany({ email: customer.email }),
+    Review.deleteMany({ user: customer._id })
+  ]);
+
+  if (affectedPropertyIds.length > 0) {
+    await Promise.all(affectedPropertyIds.map((pid) => recomputePropertyRating(pid)));
+  }
 
   await recordAudit({
     actor: req.user._id,
@@ -258,10 +273,11 @@ export const deleteCustomer = asyncHandler(async (req, res) => {
     action: 'CUSTOMER_DELETED',
     entityType: 'User',
     entityId: customer._id.toString(),
+    before: { name: customer.name, email: customer.email, mobile: customer.mobile },
     req
   });
 
-  res.json({ success: true, message: 'Customer account deleted (history preserved)' });
+  res.json({ success: true, message: 'Customer deleted permanently from database' });
 });
 
 export const listAuditLogs = asyncHandler(async (req, res) => {

@@ -4,6 +4,11 @@ import { MessageCircle, Phone, Plus, X } from 'lucide-react';
 import { api } from '../../../services/api.js';
 import { AdminDateFilter } from '../../../components/common/AdminDateFilter.jsx';
 import { Loader } from '../../../components/common/Loader.jsx';
+import {
+  isValidIndianMobile,
+  MOBILE_VALIDATION_MESSAGE,
+  sanitizeMobileInput
+} from '../../../utils/mobileValidation.js';
 
 const INITIAL_OFFLINE_BOOKING = {
   userId: '',
@@ -333,6 +338,10 @@ export default function AdminBookingsPage({ source = 'ONLINE' }) {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (!isValidIndianMobile(offlineForm.customer.mobile)) {
+                  setError(MOBILE_VALIDATION_MESSAGE);
+                  return;
+                }
                 createOfflineMutation.mutate({
                   ...offlineForm,
                   customer: {
@@ -401,12 +410,21 @@ export default function AdminBookingsPage({ source = 'ONLINE' }) {
                     Mobile Number *
                   </label>
                   <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    pattern="[6-9][0-9]{9}"
+                    title={MOBILE_VALIDATION_MESSAGE}
+                    placeholder="10-digit Indian mobile"
                     required
                     value={offlineForm.customer.mobile}
                     onChange={(e) =>
                       setOfflineForm((f) => ({
                         ...f,
-                        customer: { ...f.customer, mobile: e.target.value }
+                        customer: {
+                          ...f.customer,
+                          mobile: sanitizeMobileInput(e.target.value)
+                        }
                       }))
                     }
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"

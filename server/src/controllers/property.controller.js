@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import cloudinary, { isCloudinaryConfigured } from '../config/cloudinary.js';
 import { env } from '../config/env.js';
-import { Locality, Property, RoomBooking, Visit } from '../models/index.js';
+import { Locality, Property, Review, RoomBooking, Visit } from '../models/index.js';
 import { ApiError, badRequest, conflict, notFound } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { recordAudit } from '../services/audit.service.js';
@@ -327,7 +327,7 @@ export const deleteProperty = asyncHandler(async (req, res) => {
   }
 
   const hasConfirmedBookings = await RoomBooking.exists({
-    property: property._id,
+    $or: [{ property: property._id }, { additionalProperties: property._id }],
     status: { $in: ['BOOKED', 'CANCEL_REQUESTED'] }
   });
   if (hasConfirmedBookings) {
@@ -338,7 +338,7 @@ export const deleteProperty = asyncHandler(async (req, res) => {
   }
 
   const hasPendingVisits = await Visit.exists({
-    property: property._id,
+    $or: [{ property: property._id }, { properties: property._id }],
     status: { $in: ['HELD', 'PENDING', 'APPROVED'] }
   });
   if (hasPendingVisits) {
@@ -348,9 +348,19 @@ export const deleteProperty = asyncHandler(async (req, res) => {
     );
   }
 
-  property.isDeleted = true;
-  property.availabilityStatus = 'UNAVAILABLE';
-  await property.save();
+  if (isCloudinaryConfigured() && Array.isArray(property.images)) {
+    const publicIds = property.images
+      .map((img) => img?.publicId)
+      .filter((pid) => pid && pid.startsWith('ranchi-rental-service/properties/'));
+    if (publicIds.length > 0) {
+      await Promise.allSettled(publicIds.map((pid) => cloudinary.uploader.destroy(pid)));
+    }
+  }
+
+  await Promise.all([
+    Property.deleteOne({ _id: property._id }),
+    Review.deleteMany({ property: property._id })
+  ]);
 
   await recordAudit({
     actor: req.user._id,
@@ -362,7 +372,7 @@ export const deleteProperty = asyncHandler(async (req, res) => {
     req
   });
 
-  res.json({ success: true, message: 'Property deleted successfully' });
+  res.json({ success: true, message: 'Property deleted permanently from database' });
 });
 
 export const updatePropertyStatus = asyncHandler(async (req, res) => {

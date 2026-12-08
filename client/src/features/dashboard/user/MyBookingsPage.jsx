@@ -4,6 +4,7 @@ import { Download, FileText, MessageCircle, Phone, RotateCcw, XCircle } from 'lu
 import { api } from '../../../services/api.js';
 import { usePublicSettings } from '../../../queries/useMasterData.js';
 import { Loader } from '../../../components/common/Loader.jsx';
+import { optimizeImageUrl } from '../../../utils/imageUrl.js';
 import { UpiPaymentCard } from '../../payments/components/UpiPaymentCard.jsx';
 
 export default function MyBookingsPage() {
@@ -125,8 +126,10 @@ export default function MyBookingsPage() {
                 className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row gap-4"
               >
                 <img
-                  src={b.property?.images?.[0]?.url || 'https://placehold.co/160x110?text=Room'}
+                  src={optimizeImageUrl(b.property?.images?.[0]?.url, 320) || 'https://placehold.co/160x110?text=Room'}
                   alt=""
+                  loading="lazy"
+                  decoding="async"
                   className="w-full sm:w-40 h-28 rounded-xl object-contain bg-slate-100 shrink-0"
                 />
                 <div className="flex-1 space-y-2">

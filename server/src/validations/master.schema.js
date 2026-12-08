@@ -9,9 +9,9 @@ export const updateAdminSettingsSchema = z.object({
   about: z.string().trim().max(4000).optional(),
   contact: z
     .object({
-      phone: z.string().trim().max(30).optional(),
+      phone: z.union([z.literal(''), mobileSchema]).optional(),
       email: emailSchema.optional().or(z.literal('')),
-      whatsapp: z.string().trim().max(30).optional()
+      whatsapp: z.union([z.literal(''), mobileSchema]).optional()
     })
     .optional(),
   social: z

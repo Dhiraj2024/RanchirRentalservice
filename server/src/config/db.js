@@ -9,7 +9,10 @@ export const connectDB = async (uriOverride, dbNameOverride) => {
 
   const conn = await mongoose.connect(uri, {
     dbName,
-    autoIndex: !env.isProd
+    autoIndex: !env.isProd,
+    maxPoolSize: 10,
+    minPoolSize: 1,
+    serverSelectionTimeoutMS: 5000
   });
 
   if (!env.isTest) {
